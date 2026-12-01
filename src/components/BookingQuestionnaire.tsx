@@ -4,46 +4,76 @@ import { formatWhatsAppDisplay } from '../config/whatsapp';
 import {
   ALL_SERVICE_IDS,
   INITIAL_QUESTIONNAIRE_DATA,
+  MenuCatalogDish,
   QuestionnaireData,
-  SERVICE_LABELS,
+  STAY_22H_MANDATORY_NOTICE,
+  STAY_ARRIVAL_EXPLANATORY_TEXT,
+  STAY_ARRIVAL_QUICK_TIMES,
+  STAY_BEDS_EXHAUSTED_MESSAGE,
+  STAY_OVER_LIMIT_MESSAGE,
   ServiceOptionId,
+  TOUR_MAX_PEOPLE,
+  TOUR_MIN_PEOPLE,
+  TOUR_MODALITY_LABELS,
+  TOUR_RATES,
+  TOUR_TIDE_MANDATORY_NOTICE,
+  TourModality,
+  buildStayArrivalWhatsAppUrl,
+  buildTourScheduleInquiryUrl,
   buildWhatsAppQuoteUrl,
+  calculateReservationSummary,
+  clampStayGuestsCount,
+  clampTourPeopleCount,
+  formatBrl,
   formatIsoDateBr,
   formatPeopleSummary,
   getTotalPeople,
   isAllServicesSelected,
   toggleAllServices,
   toggleSingleService,
+  validateStayArrivalSchedule,
   validateStep,
 } from '../utils/questionnaire';
+import {
+  confirmGuestArrivalWhatsApp,
+  submitGuestArrival,
+} from '../utils/serverApi';
+import {
+  resolveQuestionnaireCards,
+  resolveServiceLabels,
+  resolveStepTitles,
+} from '../utils/siteContent';
+import { QuestionnaireMenuSpace } from './QuestionnaireMenuSpace';
+import { SectionEditBadge } from './SectionEditBadge';
+import {
+  MobileReservationCartBar,
+  ReservationCartSidebar,
+} from './ReservationCartSummary';
 import {
   Anchor,
   Home,
   Utensils,
   Sparkles,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Minus,
   Plus,
   Calendar,
   Users,
   MessageCircle,
   Edit3,
+  Edit2,
   RotateCcw,
   AlertCircle,
+  AlertTriangle,
   Search,
   Heart,
   ArrowRight,
+  Loader2,
 } from 'lucide-react';
-
-const STEP_TITLES = [
-  'Experiências',
-  'Pessoas',
-  'Detalhes',
-  'Contato',
-  'Resumo',
-];
 
 interface ServiceCardMeta {
   id: ServiceOptionId | 'tudo';
@@ -62,7 +92,20 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
   preselectedService,
   onClearPreselectedService,
 }) => {
-  const { settings, tours, stays, dishes } = useApp();
+  const {
+    settings,
+    tours,
+    stays,
+    dishes,
+    activeDishes,
+    digitalMenus,
+    activeDigitalMenus,
+    isCloudAdmin,
+    isRestaurantAdmin,
+    editMode,
+    openAdminTo,
+    setHasMobileCartBar,
+  } = useApp();
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
@@ -70,8 +113,18 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
   const [stepError, setStepError] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [autoForwardedNotice, setAutoForwardedNotice] = useState<boolean>(false);
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState<boolean>(false);
+  const [arrivalSubmitting, setArrivalSubmitting] = useState<boolean>(false);
+  const [arrivalError, setArrivalError] = useState<string | null>(null);
+  const [arrivalSubmission, setArrivalSubmission] = useState<{
+    id: string;
+    confirmToken: string;
+    whatsappUrl: string;
+    confirmedSent: boolean;
+  } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const autoForwardLinkRef = useRef<HTMLAnchorElement>(null);
+  const arrivalWhatsappLinkRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     if (!preselectedService) return;
@@ -86,50 +139,95 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
     onClearPreselectedService?.();
   }, [preselectedService, onClearPreselectedService]);
 
+  useEffect(() => {
+    setHasMobileCartBar(formData.services.length > 0);
+    if (formData.services.length === 0) {
+      setIsMobileCartOpen(false);
+    }
+    return () => {
+      setHasMobileCartBar(false);
+    };
+  }, [formData.services.length, setHasMobileCartBar]);
+
   const scrollCardIntoView = () => {
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const serviceCards: ServiceCardMeta[] = useMemo(
-    () => [
-      {
-        id: 'passeio',
-        title: 'Passeio de barco',
-        description: 'Navegação pelos igarapés, manguezais e paisagens naturais da Raposa.',
-        icon: <Anchor size={20} />,
-        imageUrl: tours[0]?.foto || settings.tourImage,
-      },
-      {
-        id: 'hospedagem',
-        title: 'Hospedagem',
-        description: 'Descanso acolhedor em contato com a tranquilidade das águas.',
-        icon: <Home size={20} />,
-        imageUrl: stays[0]?.foto || settings.aboutImage,
-      },
-      {
-        id: 'restaurante',
-        title: 'Restaurante',
-        description: 'Gastronomia regional preparada com ingredientes frescos locais.',
-        icon: <Utensils size={20} />,
-        imageUrl: dishes[0]?.foto || settings.aboutImage,
-      },
-      {
-        id: 'tudo',
-        title: 'Quero aproveitar tudo',
-        description: 'Seleciona passeio de barco + hospedagem + restaurante para uma vivência completa.',
-        icon: <Sparkles size={20} />,
-        imageUrl: settings.aboutImage || settings.heroImage,
-      },
-    ],
-    [tours, stays, dishes, settings.tourImage, settings.aboutImage, settings.heroImage]
-  );
+  const stepTitles = useMemo(() => resolveStepTitles(settings), [settings]);
+  const serviceLabels = useMemo(() => resolveServiceLabels(settings), [settings]);
+
+  const serviceCards: ServiceCardMeta[] = useMemo(() => {
+    const resolved = resolveQuestionnaireCards(settings, tours, stays, dishes);
+    const icons: Record<ServiceOptionId | 'tudo', React.ReactNode> = {
+      passeio: <Anchor size={20} />,
+      hospedagem: <Home size={20} />,
+      restaurante: <Utensils size={20} />,
+      tudo: <Sparkles size={20} />,
+    };
+    return resolved.map((card) => ({
+      ...card,
+      icon: icons[card.id],
+    }));
+  }, [settings, tours, stays, dishes]);
+
+  // Reset image error cache whenever custom card image URLs change
+  useEffect(() => {
+    setFailedImages({});
+  }, [
+    settings.qCardPasseioImage,
+    settings.qCardHospedagemImage,
+    settings.qCardRestauranteImage,
+    settings.qCardTudoImage,
+  ]);
 
   const allSelected = isAllServicesSelected(formData.services);
   const totalPeople = getTotalPeople(formData);
   const progressPercent = Math.round((currentStep / 5) * 100);
+
+  const menuCatalogItems = useMemo<MenuCatalogDish[]>(() => {
+    if (activeDigitalMenus.length > 0) {
+      const seen = new Set<string>();
+      const collected: MenuCatalogDish[] = [];
+      for (const menu of activeDigitalMenus) {
+        for (const item of menu.items) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            collected.push(item);
+          }
+        }
+      }
+      return collected;
+    }
+    return activeDishes;
+  }, [activeDigitalMenus, activeDishes]);
+
+  const pricing = useMemo(
+    () => calculateReservationSummary(formData, menuCatalogItems),
+    [formData, menuCatalogItems]
+  );
+
+  const whatsappMessageOptions = useMemo(
+    () => ({
+      serviceLabels,
+      greeting: settings.qWhatsappGreeting,
+      outro: settings.qWhatsappOutro,
+      dishes: menuCatalogItems,
+    }),
+    [serviceLabels, settings.qWhatsappGreeting, settings.qWhatsappOutro, menuCatalogItems]
+  );
   const whatsappUrl = useMemo(
-    () => buildWhatsAppQuoteUrl(formData, settings.whatsapp),
-    [formData, settings.whatsapp]
+    () => buildWhatsAppQuoteUrl(formData, settings.whatsapp, whatsappMessageOptions),
+    [formData, settings.whatsapp, whatsappMessageOptions]
+  );
+
+  const tourScheduleInquiryUrl = useMemo(
+    () =>
+      buildTourScheduleInquiryUrl(
+        formData.tour.modality || '4h',
+        pricing.tour.peopleCount,
+        settings.whatsapp
+      ),
+    [formData.tour.modality, pricing.tour.peopleCount, settings.whatsapp]
   );
 
   const handleToggleCard = (cardId: ServiceOptionId | 'tudo') => {
@@ -182,6 +280,40 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
     });
   };
 
+  const handleTourModalityChange = (modality: TourModality) => {
+    setStepError(null);
+    setFormData((prev) => ({
+      ...prev,
+      tour: {
+        ...prev.tour,
+        modality,
+      },
+    }));
+  };
+
+  const handleTourPeopleDelta = (delta: number) => {
+    setStepError(null);
+    setFormData((prev) => ({
+      ...prev,
+      tour: {
+        ...prev.tour,
+        peopleCount: clampTourPeopleCount(prev.tour.peopleCount + delta),
+      },
+    }));
+  };
+
+  const handleTourPeopleInput = (rawValue: string) => {
+    setStepError(null);
+    const nextValue = rawValue.trim() === '' ? 0 : clampTourPeopleCount(rawValue);
+    setFormData((prev) => ({
+      ...prev,
+      tour: {
+        ...prev.tour,
+        peopleCount: nextValue,
+      },
+    }));
+  };
+
   const handleStayGuestsChange = (delta: number) => {
     setStepError(null);
     setFormData((prev) => ({
@@ -189,9 +321,112 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
       stay: {
         ...prev.stay,
         guestsManuallyEdited: true,
-        guestsCount: Math.max(1, Math.min(50, prev.stay.guestsCount + delta)),
+        guestsCount: clampStayGuestsCount(prev.stay.guestsCount + delta),
       },
     }));
+  };
+
+  const handleStayGuestsInput = (rawValue: string) => {
+    setStepError(null);
+    const nextValue = rawValue.trim() === '' ? 1 : clampStayGuestsCount(rawValue);
+    setFormData((prev) => ({
+      ...prev,
+      stay: {
+        ...prev.stay,
+        guestsManuallyEdited: true,
+        guestsCount: nextValue,
+      },
+    }));
+  };
+
+  const handleDishQuantityChange = (dishId: string, delta: number) => {
+    setStepError(null);
+    setFormData((prev) => {
+      const currentQty = prev.restaurant.selectedDishes[dishId] || 0;
+      const nextQty = Math.max(0, Math.min(50, currentQty + delta));
+      const nextMap = { ...prev.restaurant.selectedDishes };
+      if (nextQty <= 0) {
+        delete nextMap[dishId];
+      } else {
+        nextMap[dishId] = nextQty;
+      }
+      return {
+        ...prev,
+        restaurant: {
+          ...prev.restaurant,
+          selectedDishes: nextMap,
+        },
+      };
+    });
+  };
+
+  const handleSubmitStayArrival = async () => {
+    setArrivalError(null);
+    const validation = validateStayArrivalSchedule(
+      formData.stay.arrivalDate,
+      formData.stay.arrivalTime
+    );
+    if (!validation.valid) {
+      setArrivalError(validation.error || 'Preencha data e horário de chegada.');
+      return;
+    }
+
+    const targetUrl = buildStayArrivalWhatsAppUrl(
+      {
+        arrivalDate: formData.stay.arrivalDate,
+        arrivalTime: formData.stay.arrivalTime,
+        guestsCount: formData.stay.guestsCount,
+      },
+      settings.whatsapp
+    );
+
+    setArrivalSubmitting(true);
+    try {
+      const saved = await submitGuestArrival({
+        clientName: formData.contact.name.trim() || 'Hóspede do site',
+        clientPhone: formData.contact.phone.trim(),
+        arrivalDate: formData.stay.arrivalDate,
+        arrivalTime: formData.stay.arrivalTime,
+        guestsCount: formData.stay.guestsCount,
+      });
+
+      setArrivalSubmission({
+        id: saved.arrival.id,
+        confirmToken: saved.confirmToken,
+        whatsappUrl: targetUrl,
+        confirmedSent: false,
+      });
+
+      if (arrivalWhatsappLinkRef.current) {
+        arrivalWhatsappLinkRef.current.href = targetUrl;
+        arrivalWhatsappLinkRef.current.click();
+      }
+    } catch (err) {
+      setArrivalError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível registrar os dados de chegada.'
+      );
+    } finally {
+      setArrivalSubmitting(false);
+    }
+  };
+
+  const handleConfirmArrivalSent = async () => {
+    if (!arrivalSubmission) return;
+    try {
+      await confirmGuestArrivalWhatsApp(
+        arrivalSubmission.id,
+        arrivalSubmission.confirmToken
+      );
+      setArrivalSubmission((prev) =>
+        prev ? { ...prev, confirmedSent: true } : null
+      );
+    } catch (err) {
+      setArrivalError(
+        err instanceof Error ? err.message : 'Erro ao confirmar envio.'
+      );
+    }
   };
 
   const autoRedirectEnabled = settings.whatsappAutoRedirect !== false;
@@ -209,7 +444,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
 
     // Ao concluir o questionário (etapa 4 -> etapa 5), encaminha para o WhatsApp configurado
     if (currentStep === 4 && nextStep === 5 && autoRedirectEnabled) {
-      const targetUrl = buildWhatsAppQuoteUrl(formData, settings.whatsapp);
+      const targetUrl = buildWhatsAppQuoteUrl(
+        formData,
+        settings.whatsapp,
+        whatsappMessageOptions
+      );
       setAutoForwardedNotice(true);
       if (autoForwardLinkRef.current) {
         autoForwardLinkRef.current.href = targetUrl;
@@ -262,31 +501,407 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
     setFormData(INITIAL_QUESTIONNAIRE_DATA);
     setStepError(null);
     setAutoForwardedNotice(false);
+    setIsMobileCartOpen(false);
+    setArrivalSubmission(null);
+    setArrivalError(null);
     setCurrentStep(1);
     setMaxReachedStep(1);
   };
 
+  const cardPriceHints: Record<ServiceOptionId | 'tudo', string> = {
+    passeio: '4h: R$ 90,00 · 8h: R$ 110,00 / pessoa',
+    hospedagem: 'A partir de R$ 150,00 (22 horas)',
+    restaurante: 'Confira o cardápio do restaurante',
+    tudo: 'Monte seu pacote completo',
+  };
+
+  const renderTourPeopleControl = () => (
+    <div
+      data-testid="tour-people-control"
+      className="rounded-2xl bg-[var(--card)] border border-[var(--line)] p-4 sm:p-5 space-y-4"
+    >
+      {/* Modalidades 4 horas (R$ 90) vs 8 horas (R$ 110) */}
+      <div className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#44757A]">
+          Escolha a duração do passeio de barco:
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {(['4h', '8h'] as TourModality[]).map((mod) => {
+            const isSelected = pricing.tour.modality === mod;
+            const rate = TOUR_RATES[mod];
+            return (
+              <button
+                key={mod}
+                type="button"
+                data-testid={`tour-modality-${mod}`}
+                aria-pressed={isSelected}
+                onClick={() => handleTourModalityChange(mod)}
+                className={`p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#44757A] text-[#F6F2E4] border-[#44757A] shadow-sm'
+                    : 'bg-[var(--off)] text-[#1D373A] border-[var(--line)] hover:border-[#44757A]/50'
+                }`}
+              >
+                <div>
+                  <span className="block text-sm font-bold">
+                    {TOUR_MODALITY_LABELS[mod]}
+                  </span>
+                  <span
+                    className={`block text-[11px] ${
+                      isSelected ? 'text-[#F6F2E4]/85' : 'text-[#1C3437]/70'
+                    }`}
+                  >
+                    Por pessoa · embarque conforme maré
+                  </span>
+                </div>
+                <span
+                  className={`text-sm font-extrabold tabular-nums shrink-0 ${
+                    isSelected ? 'text-[#DE952F]' : 'text-[#44757A]'
+                  }`}
+                >
+                  {formatBrl(rate)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex items-start justify-between gap-4 pt-1 border-t border-[var(--line)]">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#1D373A]">
+            Quantas pessoas irão no passeio de barco?
+          </p>
+          <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
+            <span
+              data-testid="tour-unit-price-badge"
+              className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#44757A]/12 text-[#1D373A] font-semibold tabular-nums"
+            >
+              {formatBrl(pricing.tour.unitPrice)} por pessoa ({pricing.tour.modality === '8h' ? '8 horas' : '4 horas'})
+            </span>
+            <span className="text-[#1C3437]/75 font-medium">
+              Limite máximo: 35 pessoas
+            </span>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <p className="text-[11px] uppercase tracking-wider text-[#1C3437]/65 font-semibold">
+            Subtotal do passeio
+          </p>
+          <p
+            data-testid="tour-subtotal"
+            className="text-lg font-serif font-bold text-[#44757A] tabular-nums"
+          >
+            {formatBrl(pricing.tour.subtotal)}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            data-testid="tour-people-minus"
+            aria-label="Diminuir pessoas no passeio"
+            disabled={pricing.tour.peopleCount <= TOUR_MIN_PEOPLE}
+            onClick={() => handleTourPeopleDelta(-1)}
+            className="w-10 h-10 rounded-full border border-[var(--line)] bg-[var(--off)] hover:bg-[var(--sand)] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Minus size={16} />
+          </button>
+
+          <input
+            type="number"
+            min={TOUR_MIN_PEOPLE}
+            max={TOUR_MAX_PEOPLE}
+            step={1}
+            inputMode="numeric"
+            data-testid="tour-people-input"
+            aria-label="Quantidade de pessoas no passeio de barco"
+            value={pricing.tour.peopleCount}
+            onChange={(e) => handleTourPeopleInput(e.target.value)}
+            className="w-16 text-center font-bold text-base bg-[var(--off)] border border-[var(--line)] rounded-xl py-2 text-[#1D373A] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#44757A]"
+          />
+
+          <button
+            type="button"
+            data-testid="tour-people-plus"
+            aria-label="Aumentar pessoas no passeio"
+            disabled={pricing.tour.isMaxReached}
+            onClick={() => handleTourPeopleDelta(1)}
+            className="w-10 h-10 rounded-full border border-[var(--line)] bg-[#44757A] text-white hover:bg-[#31575B] disabled:opacity-35 disabled:bg-[#44757A]/50 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Plus size={16} />
+          </button>
+
+          <span className="text-xs text-[#1C3437]/75 font-medium tabular-nums">
+            {pricing.tour.peopleCount === 1 ? '1 pessoa' : `${pricing.tour.peopleCount} pessoas`}
+          </span>
+        </div>
+
+        <span className="text-xs text-[#1C3437]/65 tabular-nums">
+          {pricing.tour.peopleCount} × {formatBrl(pricing.tour.unitPrice)}
+        </span>
+      </div>
+
+      {pricing.tour.isMaxReached && (
+        <div
+          data-testid="tour-max-reached"
+          role="status"
+          className="rounded-xl bg-[#DE952F]/18 border border-[#DE952F]/50 px-3.5 py-2.5 text-xs text-[#1D373A] font-semibold flex items-center gap-2"
+        >
+          <AlertCircle size={15} className="text-[#B74C1E] shrink-0" />
+          <span>Capacidade máxima do barco atingida (limite máximo: 35 pessoas).</span>
+        </div>
+      )}
+
+      {/* Aviso obrigatório sobre maré e horários + botão CONSULTAR HORÁRIOS DISPONÍVEIS */}
+      <div
+        data-testid="tour-tide-notice"
+        role="note"
+        className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 space-y-3 text-amber-950"
+      >
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-xs sm:text-sm font-bold leading-relaxed tracking-wide">
+              {settings.qTourTideNotice || TOUR_TIDE_MANDATORY_NOTICE}
+            </p>
+            <p className="text-[11px] text-amber-900/80">
+              A seleção neste formulário não confirma automaticamente o horário nem o dia do passeio. Consulte nossa equipe para confirmar a tábua da maré.
+            </p>
+          </div>
+        </div>
+
+        <a
+          href={tourScheduleInquiryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="tour-consult-schedule-btn"
+          className="inline-flex items-center justify-center gap-2 bg-[#25d366] hover:bg-[#20ba5a] text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-full shadow-sm transition-colors"
+        >
+          <MessageCircle size={15} />
+          <span>CONSULTAR HORÁRIOS DISPONÍVEIS</span>
+        </a>
+      </div>
+    </div>
+  );
+
+  const renderStayGuestsControl = () => (
+    <div
+      data-testid="stay-guests-control"
+      className="rounded-2xl bg-[var(--card)] border border-[var(--line)] p-4 sm:p-5 space-y-3.5"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#1D373A]">
+            {settings.qStayGuestsLabel || 'Quantas pessoas ficarão hospedadas?'}
+          </p>
+          <p className="text-xs text-[#1C3437]/70 mt-0.5">
+            {settings.qStayGuestsHelp || 'Valor por faixa de ocupação (não multiplicado por pessoa).'}
+          </p>
+        </div>
+
+        <div className="text-right shrink-0">
+          <p className="text-[11px] uppercase tracking-wider text-[#1C3437]/65 font-semibold">
+            Subtotal da hospedagem
+          </p>
+          <p
+            data-testid="stay-subtotal"
+            className={`text-lg font-serif font-bold tabular-nums ${
+              pricing.stay.requiresCustomQuote ? 'text-[#B74C1E]' : 'text-[#44757A]'
+            }`}
+          >
+            {pricing.stay.requiresCustomQuote
+              ? 'Sob consulta no WhatsApp'
+              : formatBrl(pricing.stay.subtotal ?? 0)}
+          </p>
+        </div>
+      </div>
+
+      {/* Aviso obrigatório sobre período de 22 horas */}
+      <div
+        data-testid="stay-22h-notice"
+        role="note"
+        className="rounded-xl bg-[#44757A]/10 border border-[#44757A]/35 px-3.5 py-2.5 text-xs font-bold text-[#1D373A] flex items-start gap-2"
+      >
+        <Clock size={16} className="text-[#44757A] shrink-0 mt-0.5" />
+        <span>{STAY_22H_MANDATORY_NOTICE}</span>
+      </div>
+
+      {/* Faixas de ocupação */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border font-medium ${
+            pricing.stay.guestsCount === 1
+              ? 'bg-[#44757A] text-[#F6F2E4] border-[#44757A]'
+              : 'bg-[var(--off)] text-[#1C3437]/75 border-[var(--line)]'
+          }`}
+        >
+          1 pessoa: R$ 150,00
+        </div>
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border font-medium ${
+            pricing.stay.guestsCount >= 2 && pricing.stay.guestsCount <= 4
+              ? 'bg-[#44757A] text-[#F6F2E4] border-[#44757A]'
+              : 'bg-[var(--off)] text-[#1C3437]/75 border-[var(--line)]'
+          }`}
+        >
+          2 a 4 pessoas: R$ 300,00
+        </div>
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border font-medium ${
+            pricing.stay.guestsCount >= 5 && pricing.stay.guestsCount <= 10
+              ? 'bg-[#44757A] text-[#F6F2E4] border-[#44757A]'
+              : 'bg-[var(--off)] text-[#1C3437]/75 border-[var(--line)]'
+          }`}
+        >
+          5 a 10 pessoas: R$ 600,00
+        </div>
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border font-medium ${
+            pricing.stay.requiresCustomQuote
+              ? 'bg-[#B74C1E] text-white border-[#B74C1E]'
+              : 'bg-[var(--off)] text-[#1C3437]/75 border-[var(--line)]'
+          }`}
+        >
+          11+ pessoas: WhatsApp
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            data-testid="stay-guests-minus"
+            aria-label="Diminuir hóspedes"
+            disabled={pricing.stay.guestsCount <= 1}
+            onClick={() => handleStayGuestsChange(-1)}
+            className="w-10 h-10 rounded-full border border-[var(--line)] bg-[var(--off)] hover:bg-[var(--sand)] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Minus size={16} />
+          </button>
+
+          <input
+            type="number"
+            min={1}
+            max={50}
+            step={1}
+            inputMode="numeric"
+            data-testid="stay-guests-input"
+            aria-label="Quantidade de hóspedes na hospedagem"
+            value={pricing.stay.guestsCount}
+            onChange={(e) => handleStayGuestsInput(e.target.value)}
+            className="w-16 text-center font-bold text-base bg-[var(--off)] border border-[var(--line)] rounded-xl py-2 text-[#1D373A] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#44757A]"
+          />
+
+          <button
+            type="button"
+            data-testid="stay-guests-plus"
+            aria-label="Aumentar hóspedes"
+            disabled={pricing.stay.guestsCount >= 50}
+            onClick={() => handleStayGuestsChange(1)}
+            className="w-10 h-10 rounded-full border border-[var(--line)] bg-[#44757A] text-white hover:bg-[#31575B] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Plus size={16} />
+          </button>
+
+          <span
+            data-testid="stay-guests-count"
+            className="text-xs text-[#1C3437]/75 font-medium tabular-nums"
+          >
+            {pricing.stay.guestsCount === 1
+              ? '1 pessoa'
+              : `${pricing.stay.guestsCount} pessoas`}
+          </span>
+        </div>
+
+        <span className="text-xs font-medium text-[#44757A]">
+          {pricing.stay.tierLabel}
+        </span>
+      </div>
+
+      {/* Aviso obrigatório a partir de 9 pessoas (camas e redes - texto integral preservado) */}
+      {pricing.stay.showBedsExhaustedNotice && (
+        <div
+          data-testid="stay-beds-warning"
+          role="note"
+          className="rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs leading-relaxed text-amber-950 flex items-start gap-2.5"
+        >
+          <AlertTriangle size={17} className="text-amber-600 shrink-0 mt-0.5" />
+          <p className="font-medium">{STAY_BEDS_EXHAUSTED_MESSAGE}</p>
+        </div>
+      )}
+
+      {/* Orientação para mais de 10 pessoas */}
+      {pricing.stay.requiresCustomQuote && (
+        <div
+          data-testid="stay-over-limit-notice"
+          role="status"
+          className="rounded-xl bg-[#B74C1E]/10 border border-[#B74C1E]/35 p-4 text-xs sm:text-sm leading-relaxed text-[#1D373A] space-y-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <MessageCircle size={18} className="text-[#B74C1E] shrink-0 mt-0.5" />
+            <p className="font-semibold">{STAY_OVER_LIMIT_MESSAGE}</p>
+          </div>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="stay-over-limit-whatsapp"
+            className="inline-flex items-center gap-2 bg-[#25d366] hover:bg-[#20ba5a] text-white font-bold text-xs px-4 py-2.5 rounded-full shadow-sm transition-colors"
+          >
+            <MessageCircle size={15} />
+            <span>Consultar orçamento no WhatsApp</span>
+          </a>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderRestaurantMenuControl = () => (
+    <div data-testid="restaurant-menu-control" className="space-y-3">
+      <QuestionnaireMenuSpace
+        menus={activeDigitalMenus.length > 0 ? activeDigitalMenus : digitalMenus}
+        selectedDishes={formData.restaurant.selectedDishes}
+        onQuantityChange={handleDishQuantityChange}
+        isAdmin={isCloudAdmin || isRestaurantAdmin || editMode}
+        onManageMenu={() => openAdminTo('digital-menus')}
+      />
+    </div>
+  );
+
   return (
     <section
       id="questionario"
-      className="py-20 sm:py-24 bg-[#F6F2E4] text-[#253822] relative"
+      className={`scroll-mt-20 py-20 sm:py-24 bg-[#F6F2E4] text-[#1C3437] relative ${
+        formData.services.length > 0 ? 'pb-32 lg:pb-24' : ''
+      }`}
     >
       <div className="max-w-[1180px] mx-auto px-5 sm:px-6">
-        {/* Reference-matched Header: 3-step roadmap left + Atmospheric green CTA card right */}
+        <div className="flex justify-end mb-3">
+          <SectionEditBadge
+            tab="questionnaire"
+            label="Editar Cards, Imagens & Textos do Questionário"
+          />
+        </div>
+
+        {/* Reference-matched Header: 3-step roadmap left + Atmospheric CTA card right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center mb-14 sm:mb-16">
           <div className="lg:col-span-7 space-y-6">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <span className="w-7 h-0.5 bg-[#DE952F] rounded-full" />
                 <p className="eyebrow uppercase tracking-[0.2em] text-xs font-bold text-[#B74C1E]">
-                  Planeje sua experiência
+                  {settings.planEyebrow || 'Planeje sua experiência'}
                 </p>
               </div>
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-[#253B21] leading-tight">
-                Da ideia ao passeio perfeito
+              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-[#1D373A] leading-tight">
+                {settings.planTitle || 'Da ideia ao passeio perfeito'}
               </h2>
-              <p className="text-sm sm:text-base text-[#253822]/85 max-w-xl">
-                Siga alguns passos simples e comece sua jornada pela ilha.
+              <p className="text-sm sm:text-base text-[#1C3437]/85 max-w-xl">
+                {settings.planSub || 'Siga alguns passos simples e comece sua jornada pela ilha.'}
               </p>
             </div>
 
@@ -298,46 +913,52 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               />
 
               <div className="flex flex-col items-center text-center gap-2 relative z-10">
-                <span className="w-7 h-7 rounded-full bg-[#32532E] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
+                <span className="w-7 h-7 rounded-full bg-[#44757A] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
                   1
                 </span>
-                <Search size={24} strokeWidth={1.8} className="text-[#32532E] mt-1" />
-                <h3 className="font-serif text-lg font-bold text-[#253B21]">Explore</h3>
-                <p className="text-xs text-[#253822]/80 leading-snug">
-                  Conheça nossas opções de passeios
+                <Search size={24} strokeWidth={1.8} className="text-[#44757A] mt-1" />
+                <h3 className="font-serif text-lg font-bold text-[#1D373A]">
+                  {settings.planStep1Title || 'Explore'}
+                </h3>
+                <p className="text-xs text-[#1C3437]/80 leading-snug">
+                  {settings.planStep1Desc || 'Conheça nossas opções de passeios'}
                 </p>
               </div>
 
               <div className="flex flex-col items-center text-center gap-2 relative z-10">
-                <span className="w-7 h-7 rounded-full bg-[#32532E] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
+                <span className="w-7 h-7 rounded-full bg-[#44757A] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
                   2
                 </span>
-                <Calendar size={24} strokeWidth={1.8} className="text-[#32532E] mt-1" />
-                <h3 className="font-serif text-lg font-bold text-[#253B21]">Escolha</h3>
-                <p className="text-xs text-[#253822]/80 leading-snug">
-                  Reserve a experiência que mais combina com você
+                <Calendar size={24} strokeWidth={1.8} className="text-[#44757A] mt-1" />
+                <h3 className="font-serif text-lg font-bold text-[#1D373A]">
+                  {settings.planStep2Title || 'Escolha'}
+                </h3>
+                <p className="text-xs text-[#1C3437]/80 leading-snug">
+                  {settings.planStep2Desc || 'Reserve a experiência que mais combina com você'}
                 </p>
               </div>
 
               <div className="flex flex-col items-center text-center gap-2 relative z-10">
-                <span className="w-7 h-7 rounded-full bg-[#32532E] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
+                <span className="w-7 h-7 rounded-full bg-[#44757A] text-[#F6F2E4] text-xs font-bold flex items-center justify-center shadow tabular-nums">
                   3
                 </span>
-                <Heart size={24} strokeWidth={1.8} className="text-[#32532E] mt-1" />
-                <h3 className="font-serif text-lg font-bold text-[#253B21]">Viva</h3>
-                <p className="text-xs text-[#253822]/80 leading-snug">
-                  Aproveite cada momento em São Luís!
+                <Heart size={24} strokeWidth={1.8} className="text-[#44757A] mt-1" />
+                <h3 className="font-serif text-lg font-bold text-[#1D373A]">
+                  {settings.planStep3Title || 'Viva'}
+                </h3>
+                <p className="text-xs text-[#1C3437]/80 leading-snug">
+                  {settings.planStep3Desc || 'Aproveite cada momento na Raposa!'}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Right Dark Forest Green Card matching reference */}
+          {/* Right Atmospheric Blue CTA Card */}
           <div className="lg:col-span-5">
-            <div className="relative rounded-3xl overflow-hidden bg-[#32532E] text-[#F6F2E4] p-8 sm:p-10 text-center shadow-xl shadow-black/20 border border-[#40683B] flex flex-col items-center justify-center min-h-[260px]">
-              {settings.heroImage && (
+            <div className="relative rounded-3xl overflow-hidden bg-[#44757A] text-[#F6F2E4] p-8 sm:p-10 text-center shadow-xl shadow-black/20 border border-[#578B90] flex flex-col items-center justify-center min-h-[260px]">
+              {(settings.planCardImage || settings.heroImage) && (
                 <img
-                  src={settings.heroImage}
+                  src={settings.planCardImage || settings.heroImage}
                   alt=""
                   aria-hidden="true"
                   className="absolute inset-0 w-full h-full object-cover opacity-15 mix-blend-luminosity"
@@ -347,16 +968,16 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                 <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#F6F2E4]">
                   {settings.name}
                 </h3>
-                <p className="font-serif italic text-base sm:text-lg text-[#F6F2E4]/92 leading-snug">
-                  Mais que um destino,<br />uma conexão.
+                <p className="font-serif italic text-base sm:text-lg text-[#F6F2E4]/92 leading-snug whitespace-pre-line">
+                  {settings.planCardPhrase || 'Mais que um destino,\numa conexão.'}
                 </p>
                 <div className="pt-2">
                   <button
                     type="button"
                     onClick={scrollCardIntoView}
-                    className="inline-flex items-center gap-2 bg-[#F6F2E4] hover:bg-white text-[#32532E] font-bold text-xs sm:text-sm px-6 py-2.5 rounded-full shadow-md transition-all hover:-translate-y-0.5 cursor-pointer"
+                    className="inline-flex items-center gap-2 bg-[#F6F2E4] hover:bg-white text-[#44757A] font-bold text-xs sm:text-sm px-6 py-2.5 rounded-full shadow-md transition-all hover:-translate-y-0.5 cursor-pointer"
                   >
-                    <span>Reserve agora</span>
+                    <span>{settings.planCardCtaText || 'Reserve agora'}</span>
                     <ArrowRight size={15} />
                   </button>
                 </div>
@@ -365,18 +986,21 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
           </div>
         </div>
 
-        {/* Main Interactive Questionnaire Card */}
+        {/* Main Interactive Questionnaire + Real-time Delivery Cart Grid */}
         <div
           ref={cardRef}
+          className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start"
+        >
+        <div
           data-testid="questionnaire-card"
           data-step={currentStep}
-          className="scroll-mt-24 max-w-[980px] mx-auto bg-[var(--card)] border border-[var(--line)] rounded-3xl shadow-xl shadow-black/10 overflow-hidden"
+          className="lg:col-span-8 bg-[var(--card)] border border-[var(--line)] rounded-3xl shadow-xl shadow-black/10 overflow-hidden"
         >
           {/* Progress Header */}
           <div className="px-5 sm:px-8 pt-6 pb-5 border-b border-[var(--line)] bg-[#EDE6D1]/65 space-y-4">
             <div className="flex items-center justify-between gap-4 text-xs sm:text-sm">
               <span className="font-semibold text-[var(--g)]">
-                Etapa {currentStep} de 5 · {STEP_TITLES[currentStep - 1]}
+                Etapa {currentStep} de 5 · {stepTitles[currentStep - 1]}
               </span>
               <span className="text-[#B74C1E] font-semibold tabular-nums">
                 {progressPercent}% concluído
@@ -393,14 +1017,14 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               aria-label="Progresso do questionário"
             >
               <div
-                className="h-full bg-gradient-to-r from-[#DE952F] to-[#32532E] rounded-full transition-all duration-300 ease-out"
+                className="h-full bg-gradient-to-r from-[#DE952F] to-[#44757A] rounded-full transition-all duration-300 ease-out"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
 
             {/* Step Breadcrumbs */}
             <div className="grid grid-cols-5 gap-1.5 sm:gap-2 pt-1">
-              {STEP_TITLES.map((label, idx) => {
+              {stepTitles.map((label, idx) => {
                 const stepNum = idx + 1;
                 const isActive = stepNum === currentStep;
                 const isCompleted = stepNum < currentStep;
@@ -414,18 +1038,18 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                     onClick={() => jumpToStep(stepNum)}
                     className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all flex items-center justify-center gap-1.5 whitespace-nowrap truncate ${
                       isActive
-                        ? 'bg-[#32532E] text-[#F6F2E4] shadow-xs'
+                        ? 'bg-[#44757A] text-[#F6F2E4] shadow-xs'
                         : isCompleted
-                        ? 'bg-[#EDE6D1] text-[#32532E] hover:bg-[#DE952F]/25 cursor-pointer'
+                        ? 'bg-[#EDE6D1] text-[#44757A] hover:bg-[#DE952F]/25 cursor-pointer'
                         : 'text-[var(--ink)]/50 cursor-default'
                     }`}
                   >
                     <span
                       className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums ${
                         isActive
-                          ? 'bg-[#DE952F] text-[#1F331C]'
+                          ? 'bg-[#DE952F] text-[#172B2D]'
                           : isCompleted
-                          ? 'bg-[#32532E] text-[#F6F2E4]'
+                          ? 'bg-[#44757A] text-[#F6F2E4]'
                           : 'bg-[var(--line)] text-[var(--ink)]/65'
                       }`}
                     >
@@ -456,10 +1080,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-2">
                   <h3 className="font-serif text-2xl sm:text-3xl text-[var(--g)] font-semibold">
-                    O que você gostaria de aproveitar na Raposa?
+                    {settings.qStep1Title || 'O que você gostaria de aproveitar na Raposa?'}
                   </h3>
                   <p className="text-sm text-[var(--ink)]/75">
-                    Você pode escolher um serviço específico ou combinar vários. Ao clicar em “Quero aproveitar tudo”, os três são marcados automaticamente e você continua livre para ajustar como preferir.
+                    {settings.qStep1Sub ||
+                      'Você pode escolher um serviço específico ou combinar vários. Ao clicar em “Quero aproveitar tudo”, os três são marcados automaticamente e você continua livre para ajustar como preferir.'}
                   </p>
                 </div>
 
@@ -472,87 +1097,120 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                     const imgFailed = failedImages[card.id] || !card.imageUrl;
 
                     return (
-                      <button
-                        key={card.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => handleToggleCard(card.id)}
-                        className={`group text-left rounded-2xl overflow-hidden border transition-all duration-200 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#eb9d1f] cursor-pointer ${
-                          isSelected
-                            ? 'border-2 border-[var(--g)] ring-2 ring-[#eb9d1f]/45 bg-[var(--off)] shadow-md -translate-y-0.5'
-                            : 'border-[var(--line)] bg-[var(--card)] hover:border-[var(--gm)] hover:shadow-md'
-                        }`}
-                      >
-                        {/* Visual Card Header Photo */}
-                        <div className="relative h-36 sm:h-40 w-full overflow-hidden bg-gradient-to-br from-[#203b29] to-[#162c1e]">
-                          {!imgFailed && card.imageUrl ? (
-                            <img
-                              src={card.imageUrl}
-                              alt={card.title}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setFailedImages((prev) => ({
-                                  ...prev,
-                                  [card.id]: true,
-                                }))
-                              }
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[#f4efe3]/60">
-                              {card.icon}
-                            </div>
-                          )}
-
-                          {/* Measured Contrast Scrim */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-
-                          {/* Selection Check Circle */}
-                          <div
-                            className={`absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center transition-all shadow ${
-                              isSelected
-                                ? 'bg-[#eb9d1f] text-[#162c1e] scale-105'
-                                : 'bg-black/45 text-white/85 border border-white/40'
-                            }`}
+                      <div key={card.id} className="relative flex flex-col">
+                        {editMode && (
+                          <button
+                            type="button"
+                            onClick={() => openAdminTo('questionnaire')}
+                            className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 bg-[#F6F2E4]/95 hover:bg-white text-[#1D373A] text-[11px] font-bold px-2.5 py-1 rounded-full shadow border border-[#1D373A]/20 cursor-pointer"
                           >
-                            {isSelected ? <Check size={15} strokeWidth={3} /> : card.icon}
+                            <Edit2 size={11} />
+                            <span>Editar foto/texto</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => handleToggleCard(card.id)}
+                          data-testid={`qcard-${card.id}`}
+                          className={`group flex-1 text-left rounded-2xl overflow-hidden border transition-all duration-200 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#eb9d1f] cursor-pointer ${
+                            isSelected
+                              ? 'border-2 border-[var(--g)] ring-2 ring-[#eb9d1f]/45 bg-[var(--off)] shadow-md -translate-y-0.5'
+                              : 'border-[var(--line)] bg-[var(--card)] hover:border-[var(--gm)] hover:shadow-md'
+                          }`}
+                        >
+                          {/* Visual Card Header Photo */}
+                          <div className="relative h-36 sm:h-40 w-full overflow-hidden bg-gradient-to-br from-[#31575B] to-[#1D373A]">
+                            {!imgFailed && card.imageUrl ? (
+                              <img
+                                src={card.imageUrl}
+                                alt={card.title}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedImages((prev) => ({
+                                    ...prev,
+                                    [card.id]: true,
+                                  }))
+                                }
+                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[#f4efe3]/60">
+                                {card.icon}
+                              </div>
+                            )}
+
+                            {/* Measured Contrast Scrim */}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+
+                            {/* Selection Check Circle */}
+                            <div
+                              className={`absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center transition-all shadow ${
+                                isSelected
+                                  ? 'bg-[#eb9d1f] text-[#172B2D] scale-105'
+                                  : 'bg-black/45 text-white/85 border border-white/40'
+                              }`}
+                            >
+                              {isSelected ? <Check size={15} strokeWidth={3} /> : card.icon}
+                            </div>
+
+                            <div className="absolute bottom-3 left-4 right-4 flex items-center gap-2 text-[#f4efe3]">
+                              <span className="text-[#eb9d1f]">{card.icon}</span>
+                              <span className="font-serif text-xl sm:text-2xl font-semibold leading-tight">
+                                {card.title}
+                              </span>
+                            </div>
                           </div>
 
-                          <div className="absolute bottom-3 left-4 right-4 flex items-center gap-2 text-[#f4efe3]">
-                            <span className="text-[#eb9d1f]">{card.icon}</span>
-                            <span className="font-serif text-xl sm:text-2xl font-semibold leading-tight">
-                              {card.title}
+                          {/* Card Copy */}
+                          <div className="p-4 flex-1 flex items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <p className="text-xs sm:text-sm text-[var(--ink)]/80 leading-relaxed">
+                                {card.description}
+                              </p>
+                              <p className="text-[11px] font-bold text-[#44757A]">
+                                {cardPriceHints[card.id]}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-xs font-semibold shrink-0 px-2.5 py-1 rounded-md ${
+                                isSelected
+                                  ? 'bg-[var(--g)] text-white'
+                                  : 'text-[var(--gm)]'
+                              }`}
+                            >
+                              {isSelected
+                                ? settings.qCardSelectedText || 'Selecionado'
+                                : settings.qCardChooseText || 'Escolher'}
                             </span>
                           </div>
-                        </div>
-
-                        {/* Card Copy */}
-                        <div className="p-4 flex-1 flex items-center justify-between gap-3">
-                          <p className="text-xs sm:text-sm text-[var(--ink)]/80 leading-relaxed">
-                            {card.description}
-                          </p>
-                          <span
-                            className={`text-xs font-semibold shrink-0 px-2.5 py-1 rounded-md ${
-                              isSelected
-                                ? 'bg-[var(--g)] text-white'
-                                : 'text-[var(--gm)]'
-                            }`}
-                          >
-                            {isSelected ? 'Selecionado' : 'Escolher'}
-                          </span>
-                        </div>
-                      </button>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
+
+                {/* Controles rápidos em tempo real ao selecionar os serviços */}
+                {formData.services.length > 0 && (
+                  <div className="space-y-4 pt-2 border-t border-[var(--line)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#B74C1E]">
+                        Ajuste quantidades e confira as opções em tempo real
+                      </p>
+                    </div>
+                    {formData.services.includes('passeio') && renderTourPeopleControl()}
+                    {formData.services.includes('hospedagem') && renderStayGuestsControl()}
+                    {formData.services.includes('restaurante') && renderRestaurantMenuControl()}
+                  </div>
+                )}
 
                 {/* Selected Summary Strip */}
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink)]/75">
                   <span>
                     {formData.services.length === 0
-                      ? 'Nenhuma experiência selecionada ainda.'
+                      ? settings.qEmptySelectionText || 'Nenhuma experiência selecionada ainda.'
                       : `Selecionado: ${formData.services
-                          .map((id) => SERVICE_LABELS[id])
+                          .map((id) => serviceLabels[id])
                           .join(' · ')}`}
                   </span>
                 </div>
@@ -564,10 +1222,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-2">
                   <h3 className="font-serif text-2xl sm:text-3xl text-[var(--g)] font-semibold">
-                    Quantas pessoas participarão dessa experiência?
+                    {settings.qStep2Title || 'Quantas pessoas participarão dessa experiência?'}
                   </h3>
                   <p className="text-sm text-[var(--ink)]/75">
-                    Separe entre adultos e crianças (se houver) para que nossa equipe prepare a melhor opção para o seu grupo.
+                    {settings.qStep2Sub ||
+                      'Separe entre adultos e crianças (se houver) para que nossa equipe prepare a melhor opção para o seu grupo.'}
                   </p>
                 </div>
 
@@ -576,10 +1235,10 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   <div className="p-5 rounded-2xl bg-[var(--off)] border border-[var(--line)] flex items-center justify-between gap-4">
                     <div>
                       <p className="font-serif text-xl font-semibold text-[var(--g)]">
-                        Adultos
+                        {settings.qAdultsLabel || 'Adultos'}
                       </p>
                       <p className="text-xs text-[var(--ink)]/65">
-                        A partir de 12 anos · Mínimo 1
+                        {settings.qAdultsHint || 'A partir de 12 anos · Mínimo 1'}
                       </p>
                     </div>
 
@@ -614,10 +1273,10 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   <div className="p-5 rounded-2xl bg-[var(--off)] border border-[var(--line)] flex items-center justify-between gap-4">
                     <div>
                       <p className="font-serif text-xl font-semibold text-[var(--g)]">
-                        Crianças
+                        {settings.qChildrenLabel || 'Crianças'}
                       </p>
                       <p className="text-xs text-[var(--ink)]/65">
-                        Opcional · Menores de 12 anos
+                        {settings.qChildrenHint || 'Opcional · Menores de 12 anos'}
                       </p>
                     </div>
 
@@ -652,7 +1311,7 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                 <div className="p-4 rounded-2xl bg-[var(--sand)]/70 border border-[var(--line)] flex items-center gap-3 text-sm text-[var(--ink)]">
                   <Users size={18} className="text-[var(--g)] shrink-0" />
                   <span>
-                    Resumo do grupo:{' '}
+                    {settings.qGroupSummaryLabel || 'Resumo do grupo:'}{' '}
                     <strong className="text-[var(--g)] tabular-nums">
                       {formatPeopleSummary(formData.adults, formData.children)}
                     </strong>{' '}
@@ -667,10 +1326,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-2">
                   <h3 className="font-serif text-2xl sm:text-3xl text-[var(--g)] font-semibold">
-                    Detalhes dos serviços selecionados
+                    {settings.qStep3Title || 'Detalhes dos serviços selecionados'}
                   </h3>
                   <p className="text-sm text-[var(--ink)]/75">
-                    As datas e o tempo de hospedagem são opcionais — se você ainda estiver planejando a viagem, pode deixar em branco e avançar normalmente.
+                    {settings.qStep3Sub ||
+                      'As datas e o tempo de hospedagem são opcionais — se você ainda estiver planejando a viagem, pode deixar em branco e avançar normalmente.'}
                   </p>
                 </div>
 
@@ -684,9 +1344,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       <div className="flex items-center gap-2.5 text-[var(--g)]">
                         <Anchor size={20} className="text-[var(--gm)]" />
                         <h4 className="font-serif text-xl sm:text-2xl font-semibold">
-                          Passeio de barco
+                          {serviceLabels.passeio}
                         </h4>
                       </div>
+
+                      {renderTourPeopleControl()}
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                         <div className="space-y-1.5">
@@ -694,7 +1356,8 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                             htmlFor="tour-date"
                             className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                           >
-                            Qual data pretende realizar o passeio? (opcional)
+                            {settings.qTourDateLabel ||
+                              'Qual data pretende realizar o passeio? (opcional)'}
                           </label>
                           <input
                             id="tour-date"
@@ -710,27 +1373,21 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                           />
                         </div>
 
-                        <div
-                          data-testid="tour-tide-notice"
-                          className="rounded-xl bg-[var(--sand)]/85 border border-[var(--g)]/35 p-3.5 text-xs leading-relaxed text-[var(--ink)] flex items-start gap-2.5"
-                        >
-                          <AlertCircle size={17} className="text-[var(--g)] shrink-0 mt-0.5" />
-                          <p className="font-semibold tracking-wide">
-                            HORÁRIO E DIA SUJEITO A MUDANÇAS. O HORÁRIO DO PASSEIO DEPENDE DA MARÉ, PODENDO SOFRER ALTERAÇÕES NO DIA E HORA. CONFIRME MELHOR CONOSCO!
-                          </p>
-                        </div>
-
                         <div className="space-y-1.5 md:col-span-2">
                           <label
                             htmlFor="tour-notes"
                             className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                           >
-                            Existe alguma preferência ou observação sobre o passeio?
+                            {settings.qTourNotesLabel ||
+                              'Existe alguma preferência ou observação sobre o passeio?'}
                           </label>
                           <textarea
                             id="tour-notes"
                             rows={2}
-                            placeholder="Ex.: preferência de turno, passeio mais tranquilo, interesse em fotografia..."
+                            placeholder={
+                              settings.qTourNotesPlaceholder ||
+                              'Ex.: preferência de turno, passeio mais tranquilo, interesse em fotografia...'
+                            }
                             value={formData.tour.notes}
                             onChange={(e) =>
                               setFormData((prev) => ({
@@ -749,27 +1406,33 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   {formData.services.includes('hospedagem') && (
                     <div
                       data-testid="details-hospedagem"
-                      className="p-5 sm:p-6 rounded-2xl bg-[var(--off)] border border-[var(--line)] space-y-4"
+                      className="p-5 sm:p-6 rounded-2xl bg-[var(--off)] border border-[var(--line)] space-y-5"
                     >
                       <div className="flex items-center gap-2.5 text-[var(--g)]">
                         <Home size={20} className="text-[var(--gm)]" />
                         <h4 className="font-serif text-xl sm:text-2xl font-semibold">
-                          Hospedagem
+                          {serviceLabels.hospedagem}
                         </h4>
                       </div>
 
                       <div className="space-y-4">
+                        {renderStayGuestsControl()}
+
                         <div className="space-y-1.5">
                           <label
                             htmlFor="stay-duration"
                             className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                           >
-                            Quantos dias ou horas pretende se hospedar? (opcional)
+                            {settings.qStayDurationLabel ||
+                              'Quantos dias ou horas pretende se hospedar? (opcional)'}
                           </label>
                           <input
                             id="stay-duration"
                             type="text"
-                            placeholder="Ex.: 2 dias, 1 fim de semana, 6 horas..."
+                            placeholder={
+                              settings.qStayDurationPlaceholder ||
+                              'Ex.: 2 dias, 1 fim de semana, 6 horas...'
+                            }
                             value={formData.stay.duration}
                             onChange={(e) => {
                               setStepError(null);
@@ -781,45 +1444,197 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                             className="w-full bg-[var(--card)] border border-[var(--line)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
                           />
                           <p className="text-xs text-[var(--ink)]/75">
-                            Detalharemos disponibilidade e valores certinhos com você quando encaminharmos para o WhatsApp.
+                            {settings.qStayDurationHelp ||
+                              'Os valores da hospedagem são calculados automaticamente por faixa de pessoas. Confirme disponibilidade de datas pelo WhatsApp.'}
                           </p>
                         </div>
 
-                        <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--line)]">
-                          <div>
-                            <p className="text-sm font-semibold text-[var(--g)]">
-                              Quantas pessoas ficarão hospedadas?
+                        {/* Agendamento da Chegada na Hospedagem */}
+                        <div
+                          data-testid="stay-arrival-card"
+                          className="rounded-2xl bg-[var(--card)] border border-[var(--line)] p-4 sm:p-5 space-y-4"
+                        >
+                          <div className="space-y-1">
+                            <p className="text-sm font-bold text-[#1D373A] flex items-center gap-2">
+                              <Calendar size={16} className="text-[#44757A]" />
+                              <span>Agendamento da Chegada na Hospedagem</span>
                             </p>
-                            <p className="text-xs text-[var(--ink)]/65">
-                              Ajuste caso apenas parte do grupo vá se hospedar.
+                            <p className="text-xs text-[#1C3437]/80 leading-relaxed">
+                              {STAY_ARRIVAL_EXPLANATORY_TEXT}
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              aria-label="Diminuir hóspedes"
-                              disabled={formData.stay.guestsCount <= 1}
-                              onClick={() => handleStayGuestsChange(-1)}
-                              className="w-11 h-11 rounded-full border border-[var(--line)] bg-[var(--card)] hover:bg-[var(--sand)] disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              <Minus size={18} />
-                            </button>
-                            <span
-                              data-testid="stay-guests-count"
-                              className="w-8 text-center font-semibold text-lg tabular-nums"
-                            >
-                              {formData.stay.guestsCount}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Aumentar hóspedes"
-                              onClick={() => handleStayGuestsChange(1)}
-                              className="w-11 h-11 rounded-full border border-[var(--line)] bg-[var(--g)] text-white hover:bg-[var(--gd)] flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              <Plus size={18} />
-                            </button>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                              <label
+                                htmlFor="stay-arrival-date"
+                                className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
+                              >
+                                Dia previsto de chegada
+                              </label>
+                              <input
+                                id="stay-arrival-date"
+                                data-testid="stay-arrival-date"
+                                type="date"
+                                value={formData.stay.arrivalDate}
+                                onChange={(e) => {
+                                  setArrivalError(null);
+                                  setArrivalSubmission(null);
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    stay: { ...prev.stay, arrivalDate: e.target.value },
+                                  }));
+                                }}
+                                className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[#44757A]"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label
+                                htmlFor="stay-arrival-time"
+                                className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
+                              >
+                                Horário previsto de chegada
+                              </label>
+                              <input
+                                id="stay-arrival-time"
+                                data-testid="stay-arrival-time"
+                                type="time"
+                                value={formData.stay.arrivalTime}
+                                onChange={(e) => {
+                                  setArrivalError(null);
+                                  setArrivalSubmission(null);
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    stay: { ...prev.stay, arrivalTime: e.target.value },
+                                  }));
+                                }}
+                                className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[#44757A]"
+                              />
+                            </div>
                           </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#1C3437]/70 mr-1">
+                              Horários comuns:
+                            </span>
+                            {STAY_ARRIVAL_QUICK_TIMES.map((timeOpt) => {
+                              const activeTime = formData.stay.arrivalTime === timeOpt;
+                              return (
+                                <button
+                                  key={timeOpt}
+                                  type="button"
+                                  data-testid={`arrival-quick-time-${timeOpt}`}
+                                  onClick={() => {
+                                    setArrivalError(null);
+                                    setArrivalSubmission(null);
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      stay: { ...prev.stay, arrivalTime: timeOpt },
+                                    }));
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                                    activeTime
+                                      ? 'bg-[#44757A] text-white border-[#44757A]'
+                                      : 'bg-[var(--off)] text-[#1D373A] border-[var(--line)] hover:bg-[var(--sand)]'
+                                  }`}
+                                >
+                                  {timeOpt}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {arrivalError && (
+                            <div
+                              role="alert"
+                              className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-800 font-medium flex items-center gap-2"
+                            >
+                              <AlertCircle size={15} className="shrink-0 text-red-600" />
+                              <span>{arrivalError}</span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <button
+                              type="button"
+                              disabled={arrivalSubmitting}
+                              onClick={() => void handleSubmitStayArrival()}
+                              data-testid="stay-arrival-submit-btn"
+                              className="inline-flex items-center justify-center gap-2 bg-[#25d366] hover:bg-[#20ba5a] text-white font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                            >
+                              {arrivalSubmitting ? (
+                                <Loader2 size={15} className="animate-spin" />
+                              ) : (
+                                <MessageCircle size={15} />
+                              )}
+                              <span>INFORMAR MINHA CHEGADA PELO WHATSAPP</span>
+                            </button>
+
+                            <a
+                              ref={arrivalWhatsappLinkRef}
+                              href={
+                                arrivalSubmission?.whatsappUrl ||
+                                buildStayArrivalWhatsAppUrl(
+                                  {
+                                    arrivalDate: formData.stay.arrivalDate,
+                                    arrivalTime: formData.stay.arrivalTime,
+                                    guestsCount: formData.stay.guestsCount,
+                                  },
+                                  settings.whatsapp
+                                )
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              tabIndex={-1}
+                              aria-hidden="true"
+                              className="sr-only"
+                            >
+                              Abrir WhatsApp chegada
+                            </a>
+                          </div>
+
+                          {arrivalSubmission && (
+                            <div
+                              data-testid="stay-arrival-status-box"
+                              className="rounded-xl bg-[#44757A]/10 border border-[#44757A]/30 p-3.5 space-y-2.5 text-xs text-[#1D373A]"
+                            >
+                              <p className="font-semibold">
+                                Dados de chegada registrados! O WhatsApp foi preparado para que você envie os dados à nossa equipe.
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <a
+                                  href={arrivalSubmission.whatsappUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 font-bold text-[#44757A] hover:underline"
+                                >
+                                  <MessageCircle size={13} />
+                                  <span>Abrir conversa no WhatsApp</span>
+                                </a>
+
+                                {!arrivalSubmission.confirmedSent ? (
+                                  <button
+                                    type="button"
+                                    data-testid="stay-arrival-confirm-btn"
+                                    onClick={() => void handleConfirmArrivalSent()}
+                                    className="inline-flex items-center gap-1.5 bg-[#44757A] hover:bg-[#31575B] text-white font-semibold px-3.5 py-1.5 rounded-full cursor-pointer"
+                                  >
+                                    <Check size={13} />
+                                    <span>Já enviei a mensagem no WhatsApp</span>
+                                  </button>
+                                ) : (
+                                  <span
+                                    data-testid="stay-arrival-confirmed-badge"
+                                    className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold px-3 py-1 rounded-full"
+                                  >
+                                    <CheckCircle2 size={13} />
+                                    <span>Envio confirmado para a equipe</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -831,12 +1646,20 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       data-testid="details-restaurante"
                       className="p-5 sm:p-6 rounded-2xl bg-[var(--off)] border border-[var(--line)] space-y-4"
                     >
-                      <div className="flex items-center gap-2.5 text-[var(--g)]">
-                        <Utensils size={20} className="text-[#c9a56a]" />
-                        <h4 className="font-serif text-xl sm:text-2xl font-semibold">
-                          Restaurante
-                        </h4>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 text-[var(--g)]">
+                          <Utensils size={20} className="text-[#c9a56a]" />
+                          <h4 className="font-serif text-xl sm:text-2xl font-semibold">
+                            {serviceLabels.restaurante}
+                          </h4>
+                        </div>
+                        <SectionEditBadge
+                          tab="digital-menus"
+                          label="+ Adicionar / Editar Cardápio"
+                        />
                       </div>
+
+                      {renderRestaurantMenuControl()}
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
@@ -844,7 +1667,8 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                             htmlFor="rest-date"
                             className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                           >
-                            Para qual data deseja o atendimento? (opcional)
+                            {settings.qRestDateLabel ||
+                              'Para qual data deseja o atendimento? (opcional)'}
                           </label>
                           <input
                             id="rest-date"
@@ -868,12 +1692,16 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                             htmlFor="rest-notes"
                             className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                           >
-                            Existe alguma observação ou preferência?
+                            {settings.qRestNotesLabel ||
+                              'Existe alguma observação ou preferência?'}
                           </label>
                           <textarea
                             id="rest-notes"
                             rows={2}
-                            placeholder="Ex.: almoço ou jantar, restrições alimentares, ocasião especial..."
+                            placeholder={
+                              settings.qRestNotesPlaceholder ||
+                              'Ex.: almoço ou jantar, restrições alimentares, ocasião especial...'
+                            }
                             value={formData.restaurant.notes}
                             onChange={(e) =>
                               setFormData((prev) => ({
@@ -897,12 +1725,15 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       htmlFor="additional-notes"
                       className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                     >
-                      Observações adicionais (opcional)
+                      {settings.qAdditionalNotesLabel || 'Observações adicionais (opcional)'}
                     </label>
                     <textarea
                       id="additional-notes"
                       rows={2}
-                      placeholder="Deseja informar horário previsto de chegada na Raposa ou algum detalhe extra?"
+                      placeholder={
+                        settings.qAdditionalNotesPlaceholder ||
+                        'Deseja informar horário previsto de chegada na Raposa ou algum detalhe extra?'
+                      }
                       value={formData.additionalNotes}
                       onChange={(e) =>
                         setFormData((prev) => ({
@@ -922,12 +1753,16 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-2">
                   <h3 className="font-serif text-2xl sm:text-3xl text-[var(--g)] font-semibold">
-                    Seus dados de contato
+                    {settings.qStep4Title || 'Seus dados de contato'}
                   </h3>
                   <p className="text-sm text-[var(--ink)]/75">
                     {autoRedirectEnabled
-                      ? `Ao finalizar esta etapa, você será encaminhado para o WhatsApp ${formattedDestinationNumber} com o resumo completo das suas respostas para receber valores e disponibilidade.`
-                      : 'Na próxima tela você verá o resumo completo para encaminhar diretamente ao WhatsApp do Raízes da Ilha. Nossa equipe responderá com valores, disponibilidade e opções personalizadas.'}
+                      ? (
+                          settings.qStep4SubAuto ||
+                          'Ao finalizar esta etapa, você será encaminhado para o WhatsApp {numero} com o resumo completo das suas respostas para receber valores e disponibilidade.'
+                        ).replace('{numero}', formattedDestinationNumber)
+                      : settings.qStep4SubManual ||
+                        'Na próxima tela você verá o resumo completo para encaminhar diretamente ao WhatsApp do Raízes da Ilha. Nossa equipe responderá com valores, disponibilidade e opções personalizadas.'}
                   </p>
                 </div>
 
@@ -937,13 +1772,13 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       htmlFor="contact-name"
                       className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                     >
-                      Seu nome *
+                      {settings.qContactNameLabel || 'Seu nome *'}
                     </label>
                     <input
                       id="contact-name"
                       type="text"
                       required
-                      placeholder="Ex.: Mariana Silva"
+                      placeholder={settings.qContactNamePlaceholder || 'Ex.: Mariana Silva'}
                       value={formData.contact.name}
                       onChange={(e) => {
                         setStepError(null);
@@ -961,12 +1796,12 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       htmlFor="contact-phone"
                       className="block text-xs font-semibold uppercase tracking-wide text-[var(--gm)]"
                     >
-                      Telefone ou WhatsApp (opcional)
+                      {settings.qContactPhoneLabel || 'Telefone ou WhatsApp (opcional)'}
                     </label>
                     <input
                       id="contact-phone"
                       type="tel"
-                      placeholder="Ex.: (98) 99999-9999"
+                      placeholder={settings.qContactPhonePlaceholder || 'Ex.: (98) 99999-9999'}
                       value={formData.contact.phone}
                       onChange={(e) =>
                         setFormData((prev) => ({
@@ -982,7 +1817,8 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                 <div className="p-4 rounded-2xl bg-[var(--sand)]/65 border border-[var(--line)] text-xs sm:text-sm text-[var(--ink)]/85 flex items-start gap-3">
                   <MessageCircle size={18} className="text-[var(--g)] shrink-0 mt-0.5" />
                   <p>
-                    Não exibimos preços fixos aqui porque cada roteiro varia conforme maré, época do ano e composição do grupo. Nossa equipe enviará a proposta detalhada no WhatsApp.
+                    {settings.qStep4InfoNote ||
+                      'Não exibimos preços fixos aqui porque cada roteiro varia conforme maré, época do ano e composição do grupo. Nossa equipe enviará a proposta detalhada no WhatsApp.'}
                   </p>
                 </div>
               </div>
@@ -993,10 +1829,11 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-2">
                   <h3 className="font-serif text-2xl sm:text-3xl text-[var(--g)] font-semibold">
-                    Resumo da sua solicitação
+                    {settings.qStep5Title || 'Resumo da sua solicitação'}
                   </h3>
                   <p className="text-sm text-[var(--ink)]/75">
-                    Confira as informações abaixo antes de abrir o WhatsApp. Se precisar ajustar qualquer detalhe, basta clicar em editar.
+                    {settings.qStep5Sub ||
+                      'Confira as informações abaixo antes de abrir o WhatsApp. Se precisar ajustar qualquer detalhe, basta clicar em editar.'}
                   </p>
                 </div>
 
@@ -1061,7 +1898,7 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                         ).map((id) => (
                           <li key={id} className="flex items-center gap-2">
                             <Check size={15} className="text-[var(--gm)] shrink-0" />
-                            <span>{SERVICE_LABELS[id]}</span>
+                            <span>{serviceLabels[id]}</span>
                           </li>
                         ))}
                       </ul>
@@ -1086,7 +1923,17 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
 
                       {formData.services.includes('passeio') && (
                         <div className="text-sm space-y-0.5">
-                          <p className="font-semibold text-[var(--g)]">Passeio de barco</p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold text-[var(--g)]">
+                              {serviceLabels.passeio} ({pricing.tour.modalityLabel})
+                            </p>
+                            <span className="font-bold text-[#1D373A] tabular-nums">
+                              {formatBrl(pricing.tour.subtotal)}
+                            </span>
+                          </div>
+                          <p className="text-[var(--ink)]/80 tabular-nums">
+                            Pessoas: {pricing.tour.peopleCount} ({formatBrl(pricing.tour.unitPrice)} por pessoa)
+                          </p>
                           <p className="text-[var(--ink)]/80">
                             Data pretendida: {formatIsoDateBr(formData.tour.date)}
                           </p>
@@ -1099,20 +1946,60 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       )}
 
                       {formData.services.includes('hospedagem') && (
-                        <div className="text-sm space-y-0.5">
-                          <p className="font-semibold text-[var(--g)]">Hospedagem</p>
+                        <div className="text-sm space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold text-[var(--g)]">{serviceLabels.hospedagem}</p>
+                            <span className="font-bold text-[#1D373A] tabular-nums">
+                              {pricing.stay.requiresCustomQuote
+                                ? 'Sob consulta no WhatsApp'
+                                : formatBrl(pricing.stay.subtotal ?? 0)}
+                            </span>
+                          </div>
                           <p className="text-[var(--ink)]/80">
-                            Tempo pretendido: {formData.stay.duration.trim() || 'Ainda não definido'}
+                            Período base: 22 horas de permanência · Tempo pretendido:{' '}
+                            {formData.stay.duration.trim() || 'Ainda não definido'}
                           </p>
                           <p className="text-[var(--ink)]/80 tabular-nums">
-                            Hóspedes: {formData.stay.guestsCount}
+                            Hóspedes: {pricing.stay.guestsCount} ({pricing.stay.tierLabel})
                           </p>
+                          {(formData.stay.arrivalDate || formData.stay.arrivalTime) && (
+                            <p className="text-[var(--ink)]/80">
+                              Chegada prevista: {formatIsoDateBr(formData.stay.arrivalDate)} às{' '}
+                              {formData.stay.arrivalTime || 'horário a confirmar'}
+                            </p>
+                          )}
+                          {pricing.stay.showBedsExhaustedNotice && (
+                            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                              {STAY_BEDS_EXHAUSTED_MESSAGE}
+                            </p>
+                          )}
+                          {pricing.stay.requiresCustomQuote && (
+                            <p className="text-xs text-[#B74C1E] font-semibold">
+                              {STAY_OVER_LIMIT_MESSAGE}
+                            </p>
+                          )}
                         </div>
                       )}
 
                       {formData.services.includes('restaurante') && (
                         <div className="text-sm space-y-0.5">
-                          <p className="font-semibold text-[var(--g)]">Restaurante</p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold text-[var(--g)]">{serviceLabels.restaurante}</p>
+                            <span className="font-bold text-[#1D373A] tabular-nums">
+                              {pricing.restaurant.totalItems > 0
+                                ? formatBrl(pricing.restaurant.subtotal)
+                                : 'A definir no cardápio'}
+                            </span>
+                          </div>
+                          {pricing.restaurant.items.length > 0 && (
+                            <ul className="text-xs text-[var(--ink)]/80 space-y-0.5 py-0.5">
+                              {pricing.restaurant.items.map((item) => (
+                                <li key={item.dishId} className="tabular-nums">
+                                  • {item.quantity}x {item.nome} — {formatBrl(item.lineTotal)}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                           <p className="text-[var(--ink)]/80">
                             Data desejada: {formatIsoDateBr(formData.restaurant.date)}
                           </p>
@@ -1145,6 +2032,26 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                       Editar
                     </button>
                   </div>
+
+                  {/* Resumo financeiro final */}
+                  <div className="p-4 sm:p-5 bg-[#EDE6D1]/65 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--gm)]">
+                        Valor total estimado da reserva
+                      </p>
+                      {pricing.hasPendingRestaurantNote && !pricing.hasCustomStayQuote && (
+                        <p className="text-xs text-[var(--ink)]/70">
+                          + itens do restaurante conforme consumo no cardápio
+                        </p>
+                      )}
+                    </div>
+                    <p
+                      data-testid="summary-total-value"
+                      className="font-serif text-2xl font-bold text-[#44757A] tabular-nums"
+                    >
+                      {pricing.formattedTotal}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Aviso de encaminhamento automático e botão de acesso direto */}
@@ -1152,9 +2059,9 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   {autoForwardedNotice && (
                     <div
                       data-testid="whatsapp-autoforward-banner"
-                      className="rounded-2xl bg-[#32532E]/10 border border-[#32532E]/25 px-4 py-3 text-xs sm:text-sm text-[#253B21] flex items-center justify-center gap-2 text-left sm:text-center"
+                      className="rounded-2xl bg-[#44757A]/10 border border-[#44757A]/25 px-4 py-3 text-xs sm:text-sm text-[#1D373A] flex items-center justify-center gap-2 text-left sm:text-center"
                     >
-                      <Check size={16} className="text-[#32532E] shrink-0" />
+                      <Check size={16} className="text-[#44757A] shrink-0" />
                       <span>
                         Encaminhando seu atendimento para o WhatsApp{' '}
                         <strong className="font-semibold">{formattedDestinationNumber}</strong>.
@@ -1170,10 +2077,13 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                     className="btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full font-bold text-sm sm:text-base uppercase tracking-wider shadow-lg"
                   >
                     <MessageCircle size={20} />
-                    Solicitar orçamento pelo WhatsApp
+                    {settings.qStep5CtaText || 'Solicitar orçamento pelo WhatsApp'}
                   </a>
                   <p className="text-xs text-[var(--ink)]/65">
-                    O WhatsApp ({formattedDestinationNumber}) abrirá com a mensagem preenchida para você revisar e enviar.
+                    {(
+                      settings.qStep5Hint ||
+                      'O WhatsApp ({numero}) abrirá com a mensagem preenchida para você revisar e enviar.'
+                    ).replace('{numero}', formattedDestinationNumber)}
                   </p>
                 </div>
               </div>
@@ -1202,7 +2112,7 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[var(--line)] text-xs sm:text-sm font-semibold text-[var(--ink)] hover:bg-[var(--sand)] transition-colors cursor-pointer"
                 >
                   <ChevronLeft size={16} />
-                  Voltar
+                  {settings.qBtnBackText || 'Voltar'}
                 </button>
               ) : (
                 <div />
@@ -1216,8 +2126,8 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                 >
                   <span>
                     {currentStep === 4 && autoRedirectEnabled
-                      ? 'Finalizar e ir para o WhatsApp'
-                      : 'Avançar'}
+                      ? settings.qBtnFinishWhatsappText || 'Finalizar e ir para o WhatsApp'
+                      : settings.qBtnNextText || 'Avançar'}
                   </span>
                   <ChevronRight size={16} />
                 </button>
@@ -1228,13 +2138,31 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink)]/65 hover:text-[var(--g)] py-2 px-3 cursor-pointer"
                 >
                   <RotateCcw size={14} />
-                  Nova simulação
+                  {settings.qBtnResetText || 'Nova simulação'}
                 </button>
               )}
             </div>
           </div>
         </div>
+
+        {/* Sticky Desktop Delivery Cart Sidebar */}
+        <ReservationCartSidebar
+          pricing={pricing}
+          serviceLabels={serviceLabels}
+          whatsappUrl={whatsappUrl}
+        />
+        </div>
       </div>
+
+      {/* Fixed Mobile Bottom Delivery Cart Bar & Expandable Sheet */}
+      <MobileReservationCartBar
+        pricing={pricing}
+        serviceLabels={serviceLabels}
+        whatsappUrl={whatsappUrl}
+        isOpen={isMobileCartOpen}
+        onOpen={() => setIsMobileCartOpen(true)}
+        onClose={() => setIsMobileCartOpen(false)}
+      />
     </section>
   );
 };

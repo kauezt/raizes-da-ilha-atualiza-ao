@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --g: #32532E;
-  --gd: #243E21;
-  --gm: #40683B;
+  --g: #44757A;
+  --gd: #31575B;
+  --gm: #345E62;
   --br: #B74C1E;
   --gold: #DE952F;
   --gold-hover: #E9A33F;
-  --teal: #44757A;
+  --teal: #32532E;
   --sand: #EDE6D1;
   --sand-deep: #E2D9BE;
   --off: #F6F2E4;
-  --ink: #253822;
-  --water: #44757A;
+  --ink: #1C3437;
+  --water: #32532E;
   --card: #FAF7EE;
   --line: #DDD4BC;
   box-sizing: border-box;
@@ -45,7 +45,7 @@ h1, h2, h3, h4, h5, h6, .font-serif {
 /* Primary Ocre CTA matching reference design */
 .btn-primary {
   background-color: #DE952F;
-  color: #1F331C;
+  color: #172B2D;
   border: 1px solid transparent;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -60,7 +60,7 @@ h1, h2, h3, h4, h5, h6, .font-serif {
 .btn-outline {
   border: 1.5px solid #F6F2E4;
   color: #F6F2E4;
-  background-color: rgba(50, 83, 46, 0.4);
+  background-color: rgba(68, 117, 122, 0.4);
   cursor: pointer;
   transition: all 0.25s ease;
 }
@@ -70,7 +70,7 @@ h1, h2, h3, h4, h5, h6, .font-serif {
 }
 
 .btn-green {
-  background-color: #32532E;
+  background-color: #44757A;
   color: #F6F2E4;
   border: 1px solid transparent;
   cursor: pointer;
@@ -78,9 +78,9 @@ h1, h2, h3, h4, h5, h6, .font-serif {
 }
 
 .btn-green:hover {
-  background-color: #243E21;
+  background-color: #31575B;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(36, 62, 33, 0.25);
+  box-shadow: 0 6px 16px rgba(49, 87, 91, 0.25);
 }
 
 /* Animation utilities */

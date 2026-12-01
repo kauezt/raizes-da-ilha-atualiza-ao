@@ -1,7 +1,7 @@
 import React from 'react';
 import { RootsLogo } from './RootsLogo';
 import { useApp } from '../context/AppContext';
-import { MapPin, ThumbsUp, Video, Play, Mail, Phone } from 'lucide-react';
+import { MapPin, ThumbsUp, Video, Play, Mail, Phone, Lock } from 'lucide-react';
 import { InstagramIcon } from './InstagramIcon';
 import { SectionEditBadge } from './SectionEditBadge';
 
@@ -10,13 +10,13 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
-  const { settings, getWhatsAppUrl } = useApp();
+  const { settings, getWhatsAppUrl, setIsAdminOpen } = useApp();
   const currentYear = new Date().getFullYear();
 
   return (
     <footer
       id="contato"
-      className="bg-[#32532E] text-[#F6F2E4] pt-14 pb-10 border-t border-white/10 text-sm relative overflow-hidden"
+      className="bg-[#44757A] text-[#F6F2E4] pt-14 pb-10 border-t border-white/10 text-sm relative overflow-hidden"
     >
       {/* Subtle organic wave silhouette echoing reference footer */}
       <svg
@@ -48,23 +48,23 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
           {/* Center Nav Links */}
           <div className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-xs sm:text-sm font-medium text-[#F6F2E4]/90">
             <a href="#top" className="hover:text-[#DE952F] transition-colors">
-              Início
+              {settings.navHomeLabel || 'Início'}
             </a>
             <a href="#sobre" className="hover:text-[#DE952F] transition-colors">
-              Sobre
+              {settings.navAboutLabel || 'Sobre'}
             </a>
             <a href="#experiencias" className="hover:text-[#DE952F] transition-colors">
-              Experiências
+              {settings.navExperiencesLabel || 'Experiências'}
             </a>
             <button
               type="button"
               onClick={onOpenGallery}
               className="hover:text-[#DE952F] transition-colors cursor-pointer"
             >
-              Galeria
+              {settings.navGalleryLabel || 'Galeria'}
             </button>
             <a href="#contato" className="hover:text-[#DE952F] transition-colors">
-              Contato
+              {settings.navContactLabel || 'Contato'}
             </a>
           </div>
 
@@ -76,7 +76,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Instagram"
-                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#1F331C] flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#172B2D] flex items-center justify-center transition-colors"
               >
                 <InstagramIcon size={17} />
               </a>
@@ -87,7 +87,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="YouTube"
-                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#1F331C] flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#172B2D] flex items-center justify-center transition-colors"
               >
                 <Play size={16} />
               </a>
@@ -98,7 +98,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="TikTok"
-                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#1F331C] flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#172B2D] flex items-center justify-center transition-colors"
               >
                 <Video size={16} />
               </a>
@@ -109,7 +109,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Facebook"
-                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#1F331C] flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-full bg-white/12 hover:bg-[#DE952F] hover:text-[#172B2D] flex items-center justify-center transition-colors"
               >
                 <ThumbsUp size={16} />
               </a>
@@ -135,19 +135,33 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
               </a>
             )}
             <a
-              href={getWhatsAppUrl('Olá! Gostaria de informações sobre o Raízes da Ilha.')}
+              href={getWhatsAppUrl(
+                settings.whatsappDefaultMsg ||
+                  'Olá! Gostaria de informações sobre o Raízes da Ilha.'
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 hover:text-[#DE952F] transition-colors"
             >
               <Phone size={12} />
-              <span>Atendimento WhatsApp</span>
+              <span>{settings.footerWhatsappLabel || 'Atendimento WhatsApp'}</span>
             </a>
           </div>
-          <p className="inline-flex items-center gap-1.5 font-medium text-[#F6F2E4]/90">
-            <span>{settings.address || 'São Luís — Maranhão, Brasil'}</span>
-            <MapPin size={13} className="text-[#DE952F] shrink-0" />
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <p className="inline-flex items-center gap-1.5 font-medium text-[#F6F2E4]/90">
+              <span>{settings.address || 'Raposa — Maranhão, Brasil'}</span>
+              <MapPin size={13} className="text-[#DE952F] shrink-0" />
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              data-testid="footer-admin-entry"
+              className="inline-flex items-center gap-1.5 text-[#F6F2E4]/65 hover:text-[#DE952F] transition-colors cursor-pointer"
+            >
+              <Lock size={12} />
+              <span>Área do Proprietário</span>
+            </button>
+          </div>
         </div>
       </div>
     </footer>

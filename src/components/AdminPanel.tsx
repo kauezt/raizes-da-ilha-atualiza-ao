@@ -3,6 +3,9 @@ import { useApp, CollectionName } from '../context/AppContext';
 import { SiteSettings } from '../types';
 import { compressImageFile } from '../utils/imageUtils';
 import { AdminCategoriesTab } from './AdminCategoriesTab';
+import { AdminQuestionnaireTab } from './AdminQuestionnaireTab';
+import { AdminDigitalMenusTab } from './AdminDigitalMenusTab';
+import { AdminArrivalsTab } from './AdminArrivalsTab';
 import {
   formatWhatsAppDisplay,
   resolveOfficialWhatsAppNumber,
@@ -29,6 +32,13 @@ import {
   Loader2,
   ExternalLink,
   MessageCircle,
+  LogIn,
+  LogOut,
+  CloudUpload,
+  ShieldCheck,
+  Lock,
+  UtensilsCrossed,
+  Calendar,
 } from 'lucide-react';
 
 interface FieldConfig {
@@ -46,6 +56,7 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
     fields: [
       // Identidade
       { key: 'name', label: 'Nome da empresa', type: 'text', category: 'Identidade & Logotipo' },
+      { key: 'pageTitle', label: 'Título da aba do navegador', type: 'text', category: 'Identidade & Logotipo' },
       {
         key: 'logo',
         label: 'Logotipo (imagem)',
@@ -55,6 +66,15 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
       },
       { key: 'favicon', label: 'Favicon', type: 'img', category: 'Identidade & Logotipo' },
 
+      // Navegação & Menu
+      { key: 'navHomeLabel', label: 'Link do menu: Início', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navAboutLabel', label: 'Link do menu: Sobre', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navExperiencesLabel', label: 'Link do menu: Experiências', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navGalleryLabel', label: 'Link do menu: Galeria', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navContactLabel', label: 'Link do menu: Contato', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navCtaText', label: 'Botão do cabeçalho (ex: Reserve sua visita)', type: 'text', category: 'Navegação & Menu' },
+      { key: 'navWhatsappCtaText', label: 'Botão WhatsApp do menu mobile', type: 'text', category: 'Navegação & Menu' },
+
       // Hero
       { key: 'heroBadge', label: 'Badge superior do Hero', type: 'text', category: 'Topo (Hero)' },
       { key: 'heroTitle', label: 'Título Principal (Hero)', type: 'text', category: 'Topo (Hero)' },
@@ -63,13 +83,19 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
       { key: 'heroCta1Text', label: 'Texto do Botão 1', type: 'text', category: 'Topo (Hero)' },
       {
         key: 'heroCta1Link',
-        label: 'Link do Botão 1 (ex: #questionario)',
+        label: 'Link do Botão 1 (ex: #experiencias)',
         type: 'text',
         category: 'Topo (Hero)',
       },
       {
         key: 'heroCta2Text',
-        label: 'Texto do Botão 2 (WhatsApp)',
+        label: 'Texto do Botão 2 (abaixo do Botão 1 — Instagram)',
+        type: 'text',
+        category: 'Topo (Hero)',
+      },
+      {
+        key: 'heroCta2Link',
+        label: 'Link do Botão 2 (deixe vazio para usar o Instagram)',
         type: 'text',
         category: 'Topo (Hero)',
       },
@@ -85,6 +111,7 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
       { key: 'aboutTitle', label: 'Título da Seção Sobre', type: 'text', category: 'Seção Sobre' },
       { key: 'aboutText', label: 'Texto Completo do Sobre', type: 'area', category: 'Seção Sobre' },
       { key: 'aboutImage', label: 'Foto da Seção Sobre', type: 'img', category: 'Seção Sobre' },
+      { key: 'aboutCtaText', label: 'Botão da Seção Sobre (ex: Conheça mais)', type: 'text', category: 'Seção Sobre' },
       {
         key: 'aboutChips',
         label: 'Destaques / Tags (um por linha)',
@@ -103,6 +130,19 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
         type: 'text',
         category: 'Seção Sobre',
       },
+
+      // Seção Experiências
+      { key: 'experiencesEyebrow', label: 'Eyebrow de Experiências', type: 'text', category: 'Seção Experiências' },
+      { key: 'experiencesTitle', label: 'Título de Experiências', type: 'area', category: 'Seção Experiências' },
+      { key: 'experiencesSub', label: 'Subtítulo de Experiências', type: 'area', category: 'Seção Experiências' },
+      { key: 'experiencesImage', label: 'Foto curva lateral de Experiências', type: 'img', category: 'Seção Experiências' },
+
+      // Modal das Experiências
+      { key: 'modalBackText', label: 'Modal: Botão Voltar ao site', type: 'text', category: 'Modal & Galeria' },
+      { key: 'modalGalleryLinkText', label: 'Modal: Link da galeria completa', type: 'text', category: 'Modal & Galeria' },
+      { key: 'modalPlanCtaText', label: 'Modal: Botão Planejar com essa experiência', type: 'text', category: 'Modal & Galeria' },
+      { key: 'modalEmptyTitle', label: 'Modal: Título quando categoria vazia', type: 'text', category: 'Modal & Galeria' },
+      { key: 'modalEmptySub', label: 'Modal: Subtítulo quando categoria vazia', type: 'area', category: 'Modal & Galeria' },
 
       // Títulos das seções
       {
@@ -329,6 +369,12 @@ const SCHEMAS: Record<string, { title: string; doc?: boolean; fields: FieldConfi
 
       // Rodapé
       {
+        key: 'footerWhatsappLabel',
+        label: 'Texto do link WhatsApp no Rodapé',
+        type: 'text',
+        category: 'Rodapé',
+      },
+      {
         key: 'footerText',
         label: 'Texto Descritivo do Rodapé',
         type: 'area',
@@ -492,6 +538,13 @@ export const AdminPanel: React.FC = () => {
     saveStatus,
     saveError,
     lastSavedAt,
+    firebaseUser,
+    isCloudAdmin,
+    isRestaurantAdmin,
+    isCloudSyncing,
+    signInWithGoogle,
+    signOutGoogle,
+    syncAllToCloud,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<string>('settings');
@@ -534,10 +587,20 @@ export const AdminPanel: React.FC = () => {
   useEffect(() => {
     if (!isAdminOpen) return;
 
-    if (
+    if (!isCloudAdmin && isRestaurantAdmin) {
+      setActiveTab('digital-menus');
+      return;
+    }
+
+    if (adminInitialTab === 'dishes') {
+      setActiveTab('digital-menus');
+    } else if (
       adminInitialTab &&
       (SCHEMAS[adminInitialTab] ||
+        adminInitialTab === 'questionnaire' ||
         adminInitialTab === 'categories' ||
+        adminInitialTab === 'digital-menus' ||
+        adminInitialTab === 'arrivals' ||
         adminInitialTab === 'backup')
     ) {
       setActiveTab(adminInitialTab);
@@ -546,7 +609,15 @@ export const AdminPanel: React.FC = () => {
       openItemEditor(adminInitialEditItem, false);
       clearAdminInitialEditItem();
     }
-  }, [isAdminOpen, adminInitialTab, adminInitialEditItem, clearAdminInitialEditItem, openItemEditor]);
+  }, [
+    isAdminOpen,
+    isCloudAdmin,
+    isRestaurantAdmin,
+    adminInitialTab,
+    adminInitialEditItem,
+    clearAdminInitialEditItem,
+    openItemEditor,
+  ]);
 
   // Reset unsaved settings state when opening panel fresh
   useEffect(() => {
@@ -566,6 +637,86 @@ export const AdminPanel: React.FC = () => {
   }, [settings, hasSettingsUnsaved]);
 
   if (!isAdminOpen) return null;
+
+  if (!firebaseUser || (!isCloudAdmin && !isRestaurantAdmin)) {
+    return (
+      <div
+        data-testid="admin-auth-gate"
+        className="fixed inset-0 z-50 bg-[#112123]/95 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn text-[var(--ink)]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Autenticação de Administrador"
+      >
+        <div className="max-w-md w-full bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-[#44757A]/15 text-[#44757A] flex items-center justify-center mx-auto border border-[#44757A]/25">
+            <Lock size={26} />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-serif text-2xl font-bold text-[#1D373A]">
+              Painel Administrativo Restrito
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--ink)]/75 leading-relaxed">
+              {firebaseUser
+                ? `A conta conectada (${firebaseUser.email || 'usuário'}) não possui permissão de administrador para editar o site, administrar cardápios ou visualizar chegadas de hóspedes.`
+                : 'Faça login com a conta Google autorizada do proprietário para editar o cardápio digital, preços, fotografias e consultar chegadas.'}
+            </p>
+          </div>
+
+          {statusBanner && (
+            <div
+              role="status"
+              className={`rounded-xl px-4 py-2.5 text-xs font-semibold ${
+                statusBanner.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-red-50 text-red-800 border border-red-200'
+              }`}
+            >
+              {statusBanner.text}
+            </div>
+          )}
+
+          <div className="space-y-3 pt-1">
+            {!firebaseUser ? (
+              <button
+                type="button"
+                data-testid="admin-google-signin"
+                onClick={async () => {
+                  const user = await signInWithGoogle();
+                  if (user) {
+                    showStatus('success', `Conectado como ${user.email || 'usuário Google'}.`);
+                  } else {
+                    showStatus('error', 'Não foi possível concluir o login com Google.');
+                  }
+                }}
+                className="w-full bg-[#44757A] hover:bg-[#31575B] text-[#F6F2E4] font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3.5 rounded-full inline-flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+              >
+                <LogIn size={16} />
+                <span>Entrar com Google (Administrador)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signOutGoogle()}
+                className="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3 rounded-full inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              >
+                <LogOut size={16} />
+                <span>Sair desta conta</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(false)}
+              className="w-full border border-[var(--line)] hover:bg-[var(--sand)] text-[var(--ink)] font-semibold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full transition-colors cursor-pointer"
+            >
+              Voltar ao site
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const currentSchema = SCHEMAS[activeTab] || SCHEMAS.settings;
   const isBusy = processingImagesCount > 0 || isSavingAction;
@@ -882,11 +1033,12 @@ export const AdminPanel: React.FC = () => {
   const settingsCategories = [
     'Todos',
     'Identidade & Logotipo',
+    'Navegação & Menu',
     'Topo (Hero)',
     'Seção Sobre',
-    'Títulos de Seções',
+    'Seção Experiências',
+    'Modal & Galeria',
     'Contatos & Redes Sociais',
-    'Instagram & Redes',
     'Rodapé',
   ];
 
@@ -898,14 +1050,14 @@ export const AdminPanel: React.FC = () => {
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#101a14]/95 backdrop-blur-md overflow-y-auto animate-fadeIn flex flex-col text-[var(--ink)]">
+    <div className="fixed inset-0 z-50 bg-[#112123]/95 backdrop-blur-md overflow-y-auto animate-fadeIn flex flex-col text-[var(--ink)]">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#142a20] text-[#f3eddc] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#2a3b30] shadow-md">
+      <header className="sticky top-0 z-30 bg-[#193033] text-[#f3eddc] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#2C4F53] shadow-md">
         <div className="flex items-center gap-3">
-          <span className="font-serif font-bold text-xl sm:text-2xl tracking-wider text-[#c9a56a]">
+          <span className="font-serif font-bold text-xl sm:text-2xl tracking-wider text-[#DE952F]">
             Painel do Proprietário
           </span>
-          <span className="hidden md:inline-block text-xs bg-[#1f3d2e] text-[#7fb3b0] px-3 py-1 rounded-full border border-[#7fb3b0]/30 font-semibold">
+          <span className="hidden md:inline-block text-xs bg-[#31575B] text-[#F6F2E4] px-3 py-1 rounded-full border border-[#578B90]/40 font-semibold">
             Edição Total & Carrosséis
           </span>
           {processingImagesCount > 0 && (
@@ -928,14 +1080,73 @@ export const AdminPanel: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {!firebaseUser ? (
+            <button
+              type="button"
+              data-testid="admin-google-signin"
+              onClick={async () => {
+                const user = await signInWithGoogle();
+                if (user) {
+                  showStatus('success', `Conectado como ${user.email || 'usuário Google'}.`);
+                } else {
+                  showStatus('error', 'Não foi possível concluir o login com Google.');
+                }
+              }}
+              className="bg-[#31575B] hover:bg-[#44757A] text-[#F6F2E4] border border-[#578B90] text-xs font-semibold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogIn size={14} />
+              <span>Entrar com Google</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              {isCloudAdmin ? (
+                <button
+                  type="button"
+                  data-testid="admin-cloud-sync"
+                  disabled={isCloudSyncing}
+                  onClick={async () => {
+                    const ok = await syncAllToCloud();
+                    if (ok) {
+                      showStatus('success', 'Site publicado e sincronizado na nuvem!');
+                    } else {
+                      showStatus('error', 'Não foi possível publicar as alterações na nuvem.');
+                    }
+                  }}
+                  className="bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-400/40 text-xs font-semibold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {isCloudSyncing ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <CloudUpload size={14} />
+                  )}
+                  <span>{isCloudSyncing ? 'Publicando...' : 'Publicar na nuvem'}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs bg-amber-500/20 text-amber-200 px-3 py-1 rounded-full border border-amber-400/40">
+                  <ShieldCheck size={13} />
+                  <span>Somente leitura</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void signOutGoogle()}
+                title={firebaseUser.email || 'Sair da conta Google'}
+                className="bg-[#112123] hover:bg-[#244246] text-gray-300 border border-[#2C4F53] text-xs px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut size={13} />
+                <span className="hidden sm:inline">Sair</span>
+              </button>
+            </div>
+          )}
+
           {/* Quick Edit Mode Toggle */}
-          <label className="flex items-center gap-2 bg-[#101a14] px-3 py-1.5 rounded-full border border-[#2a3b30] text-xs cursor-pointer select-none">
+          <label className="flex items-center gap-2 bg-[#112123] px-3 py-1.5 rounded-full border border-[#2C4F53] text-xs cursor-pointer select-none">
             <input
               type="checkbox"
               checked={editMode}
               onChange={(e) => setEditMode(e.target.checked)}
-              className="accent-[#c9a56a] w-4 h-4 cursor-pointer rounded"
+              className="accent-[#DE952F] w-4 h-4 cursor-pointer rounded"
             />
             <span className="text-gray-300">Atalhos no Site</span>
           </label>
@@ -952,84 +1163,148 @@ export const AdminPanel: React.FC = () => {
       </header>
 
       {/* Tabs Bar */}
-      <div className="bg-[#18261d] border-b border-[#2a3b30] px-4 sm:px-6 py-3 flex gap-2 flex-wrap items-center">
+      <div className="bg-[#1D373A] border-b border-[#2C4F53] px-4 sm:px-6 py-3 flex gap-2 flex-wrap items-center">
+        {isCloudAdmin && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setEditingItem(null);
+                setNewUrlInput('');
+                setConfirmAction(null);
+              }}
+              className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                  : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+              }`}
+            >
+              {SCHEMAS.settings.title}
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-tab-questionnaire"
+              onClick={() => {
+                setActiveTab('questionnaire');
+                setEditingItem(null);
+                setNewUrlInput('');
+                setConfirmAction(null);
+              }}
+              className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
+                activeTab === 'questionnaire'
+                  ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                  : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+              }`}
+            >
+              Questionário &amp; Pacotes
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-tab-categories"
+              onClick={() => {
+                setActiveTab('categories');
+                setEditingItem(null);
+                setNewUrlInput('');
+                setConfirmAction(null);
+              }}
+              className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
+                activeTab === 'categories'
+                  ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                  : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+              }`}
+            >
+              Categorias &amp; Experiências
+            </button>
+
+            {Object.keys(SCHEMAS)
+              .filter((key) => key !== 'settings' && key !== 'dishes')
+              .map((key) => {
+                const tab = SCHEMAS[key];
+                const isActive = activeTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(key);
+                      setEditingItem(null);
+                      setNewUrlInput('');
+                      setConfirmAction(null);
+                    }}
+                    className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                        : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+                    }`}
+                  >
+                    {tab.title}
+                  </button>
+                );
+              })}
+          </>
+        )}
+
         <button
           type="button"
+          data-testid="admin-tab-digital-menus"
           onClick={() => {
-            setActiveTab('settings');
+            setActiveTab('digital-menus');
             setEditingItem(null);
             setNewUrlInput('');
             setConfirmAction(null);
           }}
-          className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
-            activeTab === 'settings'
-              ? 'bg-[#DE952F] text-[#1F331C] font-bold shadow-md'
-              : 'bg-[#243E21] text-[#F6F2E4] font-medium hover:bg-[#32532E] border border-[#40683B]'
+          className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'digital-menus'
+              ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+              : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
           }`}
         >
-          {SCHEMAS.settings.title}
+          <UtensilsCrossed size={13} />
+          <span>Cardápio (Questionário)</span>
         </button>
 
-        <button
-          type="button"
-          data-testid="admin-tab-categories"
-          onClick={() => {
-            setActiveTab('categories');
-            setEditingItem(null);
-            setNewUrlInput('');
-            setConfirmAction(null);
-          }}
-          className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
-            activeTab === 'categories'
-              ? 'bg-[#DE952F] text-[#1F331C] font-bold shadow-md'
-              : 'bg-[#243E21] text-[#F6F2E4] font-medium hover:bg-[#32532E] border border-[#40683B]'
-          }`}
-        >
-          Categorias &amp; Experiências
-        </button>
+        {isCloudAdmin && (
+          <>
+            <button
+              type="button"
+              data-testid="admin-tab-arrivals"
+              onClick={() => {
+                setActiveTab('arrivals');
+                setEditingItem(null);
+                setNewUrlInput('');
+                setConfirmAction(null);
+              }}
+              className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                activeTab === 'arrivals'
+                  ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                  : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+              }`}
+            >
+              <Calendar size={13} />
+              <span>Chegadas Hospedagem</span>
+            </button>
 
-        {Object.keys(SCHEMAS)
-          .filter((key) => key !== 'settings')
-          .map((key) => {
-            const tab = SCHEMAS[key];
-            const isActive = activeTab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(key);
-                  setEditingItem(null);
-                  setNewUrlInput('');
-                  setConfirmAction(null);
-                }}
-                className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#DE952F] text-[#1F331C] font-bold shadow-md'
-                    : 'bg-[#243E21] text-[#F6F2E4] font-medium hover:bg-[#32532E] border border-[#40683B]'
-                }`}
-              >
-                {tab.title}
-              </button>
-            );
-          })}
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('backup');
-            setEditingItem(null);
-            setNewUrlInput('');
-            setConfirmAction(null);
-          }}
-          className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
-            activeTab === 'backup'
-              ? 'bg-[#DE952F] text-[#1F331C] font-bold shadow-md'
-              : 'bg-[#243E21] text-[#F6F2E4] font-medium hover:bg-[#32532E] border border-[#40683B]'
-          }`}
-        >
-          Backup & Dados
-        </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('backup');
+                setEditingItem(null);
+                setNewUrlInput('');
+                setConfirmAction(null);
+              }}
+              className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
+                activeTab === 'backup'
+                  ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                  : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+              }`}
+            >
+              Backup &amp; Dados
+            </button>
+          </>
+        )}
       </div>
 
       {/* Floating Always-Visible Toast Notification */}
@@ -1039,7 +1314,7 @@ export const AdminPanel: React.FC = () => {
           aria-live="polite"
           className={`fixed bottom-6 right-6 z-[70] max-w-md px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center justify-between gap-4 text-xs sm:text-sm font-semibold animate-fadeIn ${
             statusBanner.type === 'success'
-              ? 'bg-[#1f3d2e] text-[#f3eddc] border-[#7fb3b0]/50'
+              ? 'bg-[#31575B] text-[#F6F2E4] border-[#DE952F]/50'
               : 'bg-red-900 text-white border-red-400/50'
           }`}
         >
@@ -1063,12 +1338,24 @@ export const AdminPanel: React.FC = () => {
 
       {/* Main Body */}
       <div className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full pb-24">
-        {activeTab === 'categories' ? (
+        {activeTab === 'questionnaire' ? (
+          <AdminQuestionnaireTab
+            showStatus={showStatus}
+            onCloseAdmin={() => setIsAdminOpen(false)}
+          />
+        ) : activeTab === 'categories' ? (
           <AdminCategoriesTab
             initialCategory={adminInitialCategory}
             showStatus={showStatus}
             onCloseAdmin={() => setIsAdminOpen(false)}
           />
+        ) : activeTab === 'digital-menus' ? (
+          <AdminDigitalMenusTab
+            showStatus={showStatus}
+            onCloseAdmin={() => setIsAdminOpen(false)}
+          />
+        ) : activeTab === 'arrivals' ? (
+          <AdminArrivalsTab showStatus={showStatus} />
         ) : activeTab === 'backup' ? (
           /* Backup & Import Screen */
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-xl space-y-8">
@@ -1241,24 +1528,24 @@ export const AdminPanel: React.FC = () => {
                 settingsCategoryFilter === 'Contatos & Redes Sociais') && (
                 <div
                   data-testid="admin-whatsapp-quick-config"
-                  className="rounded-2xl border-2 border-[#32532E]/25 bg-[#F6F2E4] p-5 sm:p-6 space-y-4 shadow-sm"
+                  className="rounded-2xl border-2 border-[#44757A]/25 bg-[#F6F2E4] p-5 sm:p-6 space-y-4 shadow-sm"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <span className="w-10 h-10 rounded-xl bg-[#32532E] text-[#F6F2E4] flex items-center justify-center shrink-0">
+                      <span className="w-10 h-10 rounded-xl bg-[#44757A] text-[#F6F2E4] flex items-center justify-center shrink-0">
                         <MessageCircle size={20} />
                       </span>
                       <div>
-                        <h3 className="font-serif text-lg sm:text-xl font-bold text-[#253B21]">
+                        <h3 className="font-serif text-lg sm:text-xl font-bold text-[#1D373A]">
                           WhatsApp de Atendimento do Questionário
                         </h3>
-                        <p className="text-xs text-[#253822]/75">
+                        <p className="text-xs text-[#1C3437]/75">
                           Informe o número que receberá os clientes após responderem ao questionário e escolha se o encaminhamento deve abrir automaticamente ao final.
                         </p>
                       </div>
                     </div>
 
-                    <span className="text-[11px] font-semibold bg-[#32532E]/10 text-[#32532E] px-3 py-1 rounded-full">
+                    <span className="text-[11px] font-semibold bg-[#44757A]/10 text-[#44757A] px-3 py-1 rounded-full">
                       Destino: {formatWhatsAppDisplay(settingsFormData.whatsapp)}
                     </span>
                   </div>
@@ -1267,7 +1554,7 @@ export const AdminPanel: React.FC = () => {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="admin-quick-whatsapp-number"
-                        className="block text-xs font-semibold text-[#32532E] uppercase tracking-wide"
+                        className="block text-xs font-semibold text-[#44757A] uppercase tracking-wide"
                       >
                         Número do WhatsApp (com DDD)
                       </label>
@@ -1283,16 +1570,16 @@ export const AdminPanel: React.FC = () => {
                           });
                           setHasSettingsUnsaved(true);
                         }}
-                        className="w-full bg-white border border-[var(--line)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[#32532E]"
+                        className="w-full bg-white border border-[var(--line)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[#44757A]"
                       />
-                      <p className="text-[11px] text-[#253822]/70">
-                        Link gerado: <span className="font-mono font-semibold text-[#32532E]">wa.me/{resolveOfficialWhatsAppNumber(settingsFormData.whatsapp)}</span>
+                      <p className="text-[11px] text-[#1C3437]/70">
+                        Link gerado: <span className="font-mono font-semibold text-[#44757A]">wa.me/{resolveOfficialWhatsAppNumber(settingsFormData.whatsapp)}</span>
                       </p>
                     </div>
 
                     <label
                       htmlFor="admin-quick-whatsapp-autoredirect"
-                      className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-[var(--line)] cursor-pointer hover:border-[#32532E]/40 transition-colors"
+                      className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-[var(--line)] cursor-pointer hover:border-[#44757A]/40 transition-colors"
                     >
                       <input
                         id="admin-quick-whatsapp-autoredirect"
@@ -1305,13 +1592,13 @@ export const AdminPanel: React.FC = () => {
                           });
                           setHasSettingsUnsaved(true);
                         }}
-                        className="mt-0.5 w-4 h-4 accent-[#32532E] rounded cursor-pointer shrink-0"
+                        className="mt-0.5 w-4 h-4 accent-[#44757A] rounded cursor-pointer shrink-0"
                       />
                       <span className="space-y-0.5">
-                        <span className="block text-xs sm:text-sm font-semibold text-[#253B21]">
+                        <span className="block text-xs sm:text-sm font-semibold text-[#1D373A]">
                           Encaminhar cliente automaticamente ao finalizar o questionário
                         </span>
-                        <span className="block text-[11px] text-[#253822]/70">
+                        <span className="block text-[11px] text-[#1C3437]/70">
                           Ao concluir a etapa de contato do questionário, abre automaticamente este WhatsApp já com o resumo das respostas.
                         </span>
                       </span>

@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import {
   AppData,
+  DigitalMenu,
   SiteSettings,
   PackageItem,
   TourItem,
@@ -20,15 +21,61 @@ import {
   ExperienceCategoryId,
   ExperienceCategoryConfig,
   ExperienceCategoryItem,
+  RestaurantProfile,
+  PriceHistoryEntry,
+  AdminAuditLogEntry,
 } from '../types';
 import { DEFAULT_DATA } from '../data/defaultData';
 import { loadAppData, loadSyncFallback, saveAppData } from '../utils/storage';
 import { createWhatsAppLink } from '../config/whatsapp';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   mergeExperienceCategories,
   reorderCategoryItemsList,
   upsertExperienceItemList,
 } from '../utils/experienceCategories';
+import {
+  duplicateDigitalMenu,
+  normalizeDigitalMenus,
+  resolveActiveDigitalMenus,
+  resolveDisplayDigitalMenu,
+  setDefaultDigitalMenu as setDefaultMenuInList,
+  upgradeStarterDigitalMenus,
+} from '../utils/digitalMenu';
+import { normalizeRestaurants } from '../utils/restaurantCatalog';
+import { TOUR_TIDE_MANDATORY_NOTICE } from '../utils/questionnaire';
+import { normalizeHeroCta2Settings } from '../utils/siteContent';
+import {
+  createAdminRestaurant,
+  deleteAdminMenu,
+  fetchAdminRestaurantsState,
+  fetchPublicRestaurantsState,
+  saveAdminMenu,
+  updateAdminRestaurant,
+} from '../utils/serverApi';
+import {
+  auth,
+  signInWithGooglePopup,
+  signOutFirebase,
+  testConnection,
+} from '../lib/firebase';
+import {
+  checkIsAdminUser,
+  deleteCatalogItemFromCloud,
+  deleteDigitalMenuFromCloud,
+  deleteExperienceItemFromCloud,
+  fetchCloudAppData,
+  isVerifiedBootstrappedAdmin,
+  pushCatalogItemToCloud,
+  pushCategoryToCloud,
+  pushDigitalMenuToCloud,
+  pushExperienceItemToCloud,
+  pushRestaurantToCloud,
+  pushSettingsToCloud,
+  subscribeAuthenticatedAdminChanges,
+  syncEntireAppDataToCloud,
+  syncSignedInUserProfile,
+} from '../lib/firestoreSync';
 
 const EDIT_MODE_KEY = 'raizes_da_ilha_edit_mode';
 
@@ -77,6 +124,9 @@ function mergeWithDefaults(parsed?: Partial<AppData> | null): AppData {
   if (!mergedSettings.heroCta1Link || mergedSettings.heroCta1Link === '#pacotes') {
     mergedSettings.heroCta1Link = DEFAULT_DATA.settings.heroCta1Link;
   }
+  const normalizedHeroCta2 = normalizeHeroCta2Settings(mergedSettings);
+  mergedSettings.heroCta2Text = normalizedHeroCta2.heroCta2Text;
+  mergedSettings.heroCta2Link = normalizedHeroCta2.heroCta2Link;
   if (
     mergedSettings.aboutTitle === 'Uma experiência que começa muito antes do embarque.'
   ) {
@@ -109,10 +159,74 @@ function mergeWithDefaults(parsed?: Partial<AppData> | null): AppData {
   }
   if (
     !mergedSettings.address ||
-    mergedSettings.address.includes('Polo Ecoturístico dos Manguezais')
+    mergedSettings.address.includes('Polo Ecoturístico dos Manguezais') ||
+    mergedSettings.address === 'São Luís — Maranhão, Brasil'
   ) {
     mergedSettings.address = DEFAULT_DATA.settings.address;
   }
+  if (mergedSettings.heroBadge === 'Raízes da Ilha • São Luís – MA') {
+    mergedSettings.heroBadge = DEFAULT_DATA.settings.heroBadge;
+  }
+  if (
+    mergedSettings.heroSub ===
+    'Descubra São Luís de um jeito único, conectando história, cultura e natureza.'
+  ) {
+    mergedSettings.heroSub = DEFAULT_DATA.settings.heroSub;
+  }
+  if (
+    mergedSettings.aboutText?.startsWith(
+      'A Raízes da Ilha nasceu para valorizar o que há de mais autêntico em São Luís:'
+    )
+  ) {
+    mergedSettings.aboutText = DEFAULT_DATA.settings.aboutText;
+  }
+  if (
+    mergedSettings.gallerySub ===
+    'Casarões coloniais, pôr do sol na orla, sabores da terra e as belezas naturais de São Luís e da Raposa.'
+  ) {
+    mergedSettings.gallerySub = DEFAULT_DATA.settings.gallerySub;
+  }
+  if (
+    mergedSettings.footerText ===
+    'Descubra São Luís e a ilha de um jeito único, conectando história, cultura e natureza.'
+  ) {
+    mergedSettings.footerText = DEFAULT_DATA.settings.footerText;
+  }
+  if (mergedSettings.footerSub === 'São Luís — Maranhão, Brasil') {
+    mergedSettings.footerSub = DEFAULT_DATA.settings.footerSub;
+  }
+  if (
+    mergedSettings.qStayDurationHelp ===
+    'Detalharemos disponibilidade e valores certinhos com você quando encaminharmos para o WhatsApp.'
+  ) {
+    mergedSettings.qStayDurationHelp = DEFAULT_DATA.settings.qStayDurationHelp;
+  }
+  if (
+    mergedSettings.qStep4InfoNote ===
+    'Não exibimos preços fixos aqui porque cada roteiro varia conforme maré, época do ano e composição do grupo. Nossa equipe enviará a proposta detalhada no WhatsApp.'
+  ) {
+    mergedSettings.qStep4InfoNote = DEFAULT_DATA.settings.qStep4InfoNote;
+  }
+
+  if (
+    !mergedSettings.qTourTideNotice ||
+    mergedSettings.qTourTideNotice.startsWith('HORÁRIO E DIA SUJEITO A MUDANÇAS.')
+  ) {
+    mergedSettings.qTourTideNotice = TOUR_TIDE_MANDATORY_NOTICE;
+  }
+
+  const normalizedExperienceCategories = mergeExperienceCategories(
+    DEFAULT_DATA.experienceCategories || [],
+    parsed.experienceCategories
+  ).map((cat) =>
+    cat.id === 'roteiros' &&
+    cat.modalSubtitle === 'Passeios guiados por São Luís, igarapés e bancos de areia da ilha.'
+      ? {
+          ...cat,
+          modalSubtitle: 'Passeios guiados pela Raposa, igarapés e bancos de areia da ilha.',
+        }
+      : cat
+  );
 
   return {
     settings: mergedSettings,
@@ -122,13 +236,12 @@ function mergeWithDefaults(parsed?: Partial<AppData> | null): AppData {
     dishes: Array.isArray(parsed.dishes) ? parsed.dishes : DEFAULT_DATA.dishes,
     gallery: Array.isArray(parsed.gallery) ? parsed.gallery : DEFAULT_DATA.gallery,
     tests: Array.isArray(parsed.tests) ? parsed.tests : DEFAULT_DATA.tests,
-    experienceCategories: mergeExperienceCategories(
-      DEFAULT_DATA.experienceCategories || [],
-      parsed.experienceCategories
-    ),
+    experienceCategories: normalizedExperienceCategories,
     experienceItems: Array.isArray(parsed.experienceItems)
       ? parsed.experienceItems
       : DEFAULT_DATA.experienceItems,
+    digitalMenus: upgradeStarterDigitalMenus(normalizeDigitalMenus(parsed.digitalMenus)),
+    restaurants: normalizeRestaurants(parsed.restaurants),
   };
 }
 
@@ -143,6 +256,21 @@ interface AppContextType {
   tests: TestimonialItem[];
   experienceCategories: ExperienceCategoryConfig[];
   experienceItems: ExperienceCategoryItem[];
+  digitalMenus: DigitalMenu[];
+  activeDigitalMenus: DigitalMenu[];
+  defaultDigitalMenu: DigitalMenu | null;
+  restaurants: RestaurantProfile[];
+  activeRestaurants: RestaurantProfile[];
+  defaultRestaurant: RestaurantProfile | null;
+  restaurantPriceHistory: PriceHistoryEntry[];
+  restaurantAuditLogs: AdminAuditLogEntry[];
+  isRestaurantAdmin: boolean;
+  saveRestaurantProfile: (
+    restaurantId: string,
+    patch: Partial<RestaurantProfile>
+  ) => Promise<boolean>;
+  createRestaurantProfile: (data: Partial<RestaurantProfile>) => Promise<RestaurantProfile | null>;
+  refreshRestaurantsFromServer: () => Promise<void>;
   activePackages: PackageItem[];
   activeTours: TourItem[];
   activeStays: StayItem[];
@@ -165,6 +293,11 @@ interface AppContextType {
     id: string,
     direction: 'up' | 'down'
   ) => Promise<boolean>;
+  saveDigitalMenu: (menu: DigitalMenu) => Promise<boolean>;
+  deleteDigitalMenu: (menuId: string) => Promise<boolean>;
+  duplicateDigitalMenuById: (menuId: string) => Promise<DigitalMenu | null>;
+  setDefaultDigitalMenuById: (menuId: string) => Promise<boolean>;
+  toggleDigitalMenuActive: (menuId: string) => Promise<boolean>;
   saveItem: (collection: CollectionName, item: any) => Promise<boolean>;
   deleteItem: (collection: CollectionName, id: string) => Promise<boolean>;
   toggleItemActive: (collection: CollectionName, id: string) => Promise<boolean>;
@@ -190,6 +323,15 @@ interface AppContextType {
   setLightboxIndex: (index: number | null) => void;
   exportBackupData: () => void;
   importBackupData: (jsonStr: string) => Promise<boolean>;
+  firebaseUser: User | null;
+  isAuthReady: boolean;
+  isCloudAdmin: boolean;
+  isCloudSyncing: boolean;
+  signInWithGoogle: () => Promise<User | null>;
+  signOutGoogle: () => Promise<void>;
+  syncAllToCloud: () => Promise<boolean>;
+  hasMobileCartBar: boolean;
+  setHasMobileCartBar: (visible: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -208,6 +350,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
+  const [isCloudAdmin, setIsCloudAdmin] = useState<boolean>(false);
+  const [isRestaurantAdmin, setIsRestaurantAdmin] = useState<boolean>(false);
+  const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
+  const [restaurantPriceHistory, setRestaurantPriceHistory] = useState<PriceHistoryEntry[]>([]);
+  const [restaurantAuditLogs, setRestaurantAuditLogs] = useState<AdminAuditLogEntry[]>([]);
+
+  const firebaseUserRef = useRef<User | null>(null);
+  const isCloudAdminRef = useRef<boolean>(false);
+  const isRestaurantAdminRef = useRef<boolean>(false);
 
   const [isAdminOpen, setIsAdminOpenState] = useState<boolean>(() => {
     return window.location.hash === '#admin';
@@ -223,19 +376,117 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   const setEditMode = (enabled: boolean) => {
-    setEditModeState(enabled);
+    const safeEnabled = enabled && isCloudAdminRef.current;
+    setEditModeState(safeEnabled);
     try {
-      localStorage.setItem(EDIT_MODE_KEY, String(enabled));
+      localStorage.setItem(EDIT_MODE_KEY, String(safeEnabled));
     } catch {
       // Ignore
     }
   };
 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [hasMobileCartBar, setHasMobileCartBar] = useState<boolean>(false);
 
-  // Hydrate full data from IndexedDB on startup
+  const applyCloudSnapshot = useCallback(
+    (snapshot: Awaited<ReturnType<typeof fetchCloudAppData>>) => {
+      const hasCloudData =
+        snapshot.settings !== null ||
+        snapshot.experienceCategories.length > 0 ||
+        snapshot.experienceItems.length > 0 ||
+        snapshot.digitalMenus.length > 0 ||
+        Object.keys(snapshot.catalogByCollection).length > 0;
+
+      if (!hasCloudData) return;
+
+      const current = dataRef.current;
+      const merged = mergeWithDefaults({
+        ...current,
+        settings: snapshot.settings
+          ? { ...current.settings, ...snapshot.settings }
+          : current.settings,
+        experienceCategories:
+          snapshot.experienceCategories.length > 0
+            ? snapshot.experienceCategories
+            : current.experienceCategories,
+        experienceItems:
+          snapshot.experienceItems.length > 0
+            ? snapshot.experienceItems
+            : current.experienceItems,
+        digitalMenus:
+          snapshot.digitalMenus.length > 0
+            ? snapshot.digitalMenus
+            : current.digitalMenus,
+        restaurants:
+          snapshot.restaurants && snapshot.restaurants.length > 0
+            ? snapshot.restaurants
+            : current.restaurants,
+        packages: snapshot.catalogByCollection.packages?.length
+          ? snapshot.catalogByCollection.packages
+          : current.packages,
+        tours: snapshot.catalogByCollection.tours?.length
+          ? snapshot.catalogByCollection.tours
+          : current.tours,
+        stays: snapshot.catalogByCollection.stays?.length
+          ? snapshot.catalogByCollection.stays
+          : current.stays,
+        dishes: snapshot.catalogByCollection.dishes?.length
+          ? snapshot.catalogByCollection.dishes
+          : current.dishes,
+        gallery: snapshot.catalogByCollection.gallery?.length
+          ? snapshot.catalogByCollection.gallery
+          : current.gallery,
+        tests: snapshot.catalogByCollection.tests?.length
+          ? snapshot.catalogByCollection.tests
+          : current.tests,
+      });
+      dataRef.current = merged;
+      setData(merged);
+      void saveAppData(merged);
+    },
+    []
+  );
+
+  const refreshRestaurantsFromServer = useCallback(async () => {
+    try {
+      const activeUser = firebaseUserRef.current;
+      if (activeUser && (isCloudAdminRef.current || isRestaurantAdminRef.current)) {
+        const adminState = await fetchAdminRestaurantsState(activeUser);
+        setRestaurantPriceHistory(adminState.priceHistory);
+        setRestaurantAuditLogs(adminState.auditLogs);
+        if (adminState.restaurants.length > 0 || adminState.menus.length > 0) {
+          const merged = mergeWithDefaults({
+            ...dataRef.current,
+            restaurants: adminState.restaurants.length > 0 ? adminState.restaurants : dataRef.current.restaurants,
+            digitalMenus: adminState.menus.length > 0 ? adminState.menus : dataRef.current.digitalMenus,
+          });
+          dataRef.current = merged;
+          setData(merged);
+          void saveAppData(merged);
+          return;
+        }
+      }
+      const pubState = await fetchPublicRestaurantsState();
+      if (pubState.restaurants.length > 0 || pubState.menus.length > 0) {
+        const merged = mergeWithDefaults({
+          ...dataRef.current,
+          restaurants: pubState.restaurants.length > 0 ? pubState.restaurants : dataRef.current.restaurants,
+          digitalMenus: pubState.menus.length > 0 ? pubState.menus : dataRef.current.digitalMenus,
+        });
+        dataRef.current = merged;
+        setData(merged);
+        void saveAppData(merged);
+      }
+    } catch {
+      // Fallback safely to existing local/cloud state
+    }
+  }, []);
+
+  // Hydrate full data from IndexedDB, Express Server & Firestore on startup
   useEffect(() => {
     let cancelled = false;
+    void testConnection();
+
     loadAppData()
       .then((loaded) => {
         if (cancelled) return;
@@ -248,16 +499,116 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       .catch((err) => {
         console.warn('Error hydrating saved data:', err);
       })
-      .finally(() => {
+      .finally(async () => {
         if (!cancelled) {
           setIsHydrated(true);
+        }
+        try {
+          const cloudSnapshot = await fetchCloudAppData(false);
+          if (!cancelled && !hasLocalMutationRef.current) {
+            applyCloudSnapshot(cloudSnapshot);
+          }
+        } catch (err) {
+          console.warn('Initial cloud fetch skipped:', err);
+        }
+        if (!cancelled && !hasLocalMutationRef.current) {
+          await refreshRestaurantsFromServer();
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyCloudSnapshot, refreshRestaurantsFromServer]);
+
+  // Monitor Firebase Auth state and attach onSnapshot only after auth is ready & authenticated
+  useEffect(() => {
+    let unsubscribeSnapshot: (() => void) | null = null;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      firebaseUserRef.current = user;
+      setFirebaseUser(user);
+      setIsAuthReady(true);
+
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+
+      if (user) {
+        try {
+          await syncSignedInUserProfile(user);
+        } catch (err) {
+          console.warn('Profile sync failed:', err);
+        }
+
+        const adminFlag = await checkIsAdminUser(user).catch(() => false);
+        isCloudAdminRef.current = adminFlag;
+        setIsCloudAdmin(adminFlag);
+        if (!adminFlag) {
+          setEditModeState(false);
+        }
+
+        try {
+          const cloudSnapshot = await fetchCloudAppData(isVerifiedBootstrappedAdmin(user));
+          if (!hasLocalMutationRef.current) {
+            applyCloudSnapshot(cloudSnapshot);
+          }
+        } catch (err) {
+          console.warn('Authenticated cloud refresh failed:', err);
+        }
+
+        // Check multi-restaurant admin authority on Express server
+        try {
+          const adminRestState = await fetchAdminRestaurantsState(user);
+          isRestaurantAdminRef.current = true;
+          setIsRestaurantAdmin(true);
+          setRestaurantPriceHistory(adminRestState.priceHistory);
+          setRestaurantAuditLogs(adminRestState.auditLogs);
+          if (!hasLocalMutationRef.current && (adminRestState.restaurants.length > 0 || adminRestState.menus.length > 0)) {
+            const merged = mergeWithDefaults({
+              ...dataRef.current,
+              restaurants: adminRestState.restaurants.length > 0 ? adminRestState.restaurants : dataRef.current.restaurants,
+              digitalMenus: adminRestState.menus.length > 0 ? adminRestState.menus : dataRef.current.digitalMenus,
+            });
+            dataRef.current = merged;
+            setData(merged);
+            void saveAppData(merged);
+          }
+        } catch {
+          isRestaurantAdminRef.current = adminFlag;
+          setIsRestaurantAdmin(adminFlag);
+          setRestaurantPriceHistory([]);
+          setRestaurantAuditLogs([]);
+        }
+
+        unsubscribeSnapshot = subscribeAuthenticatedAdminChanges(user, (cloudSettings) => {
+          const merged = mergeWithDefaults({
+            ...dataRef.current,
+            settings: { ...dataRef.current.settings, ...cloudSettings },
+          });
+          dataRef.current = merged;
+          setData(merged);
+          void saveAppData(merged);
+        });
+      } else {
+        isCloudAdminRef.current = false;
+        isRestaurantAdminRef.current = false;
+        setIsCloudAdmin(false);
+        setIsRestaurantAdmin(false);
+        setRestaurantPriceHistory([]);
+        setRestaurantAuditLogs([]);
+        setEditModeState(false);
+      }
+    });
+
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+      }
+    };
+  }, [applyCloudSnapshot]);
 
   // Sync admin open with URL hash
   useEffect(() => {
@@ -268,7 +619,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const persistNextData = useCallback((computeNext: (prev: AppData) => AppData): Promise<boolean> => {
+  const ensureAdminAccess = useCallback((allowRestaurantAdmin = false): boolean => {
+    if (
+      !firebaseUserRef.current ||
+      (!isCloudAdminRef.current && !(allowRestaurantAdmin && isRestaurantAdminRef.current))
+    ) {
+      setSaveStatus('error');
+      setSaveError('Acesso restrito: faça login como administrador autorizado para alterar o site.');
+      return false;
+    }
+    return true;
+  }, []);
+
+  const persistNextData = useCallback(
+    (computeNext: (prev: AppData) => AppData, allowRestaurantAdmin = false): Promise<boolean> => {
+      if (!ensureAdminAccess(allowRestaurantAdmin)) {
+        return Promise.resolve(false);
+      }
     hasLocalMutationRef.current = true;
     const nextData = computeNext(dataRef.current);
     dataRef.current = nextData;
@@ -319,14 +686,61 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setIsAdminOpen(true);
   };
 
+  const runCloudMutation = useCallback((task: (user: User) => Promise<void>) => {
+    const activeUser = firebaseUserRef.current;
+    if (!activeUser || !isCloudAdminRef.current) return;
+    setIsCloudSyncing(true);
+    void task(activeUser)
+      .catch((err) => {
+        console.error('Cloud sync error:', err);
+      })
+      .finally(() => {
+        setIsCloudSyncing(false);
+      });
+  }, []);
+
+  const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    try {
+      const user = await signInWithGooglePopup();
+      return user;
+    } catch (err) {
+      console.error('Google Sign-In failed:', err);
+      return null;
+    }
+  }, []);
+
+  const signOutGoogle = useCallback(async (): Promise<void> => {
+    await signOutFirebase();
+  }, []);
+
+  const syncAllToCloud = useCallback(async (): Promise<boolean> => {
+    const activeUser = firebaseUserRef.current;
+    if (!activeUser || !isCloudAdminRef.current) return false;
+    setIsCloudSyncing(true);
+    try {
+      await syncEntireAppDataToCloud(activeUser, dataRef.current);
+      return true;
+    } catch (err) {
+      console.error('Full cloud sync failed:', err);
+      return false;
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  }, []);
+
   const updateSettings = useCallback(
     (newSettings: Partial<SiteSettings>): Promise<boolean> => {
       return persistNextData((prev) => ({
         ...prev,
         settings: { ...prev.settings, ...newSettings },
-      }));
+      })).then((ok) => {
+        if (ok) {
+          runCloudMutation((u) => pushSettingsToCloud(u, dataRef.current.settings));
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const updateExperienceCategory = useCallback(
@@ -341,9 +755,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           experienceCategories: nextCategories,
         };
+      }).then((ok) => {
+        if (ok) {
+          runCloudMutation((u) => pushCategoryToCloud(u, category));
+        }
+        return ok;
       });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const saveExperienceItem = useCallback(
@@ -353,9 +772,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return persistNextData((prev) => ({
         ...prev,
         experienceItems: upsertExperienceItemList(prev.experienceItems || [], item),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          const savedList = dataRef.current.experienceItems || [];
+          const target = item._id
+            ? savedList.find((x) => x._id === item._id)
+            : savedList[savedList.length - 1];
+          if (target) {
+            runCloudMutation(async (u) => {
+              const cat = (dataRef.current.experienceCategories || []).find(
+                (c) => c.id === target.categoryId
+              );
+              if (cat) await pushCategoryToCloud(u, cat);
+              await pushExperienceItemToCloud(u, target);
+            });
+          }
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const deleteExperienceItem = useCallback(
@@ -363,9 +799,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return persistNextData((prev) => ({
         ...prev,
         experienceItems: (prev.experienceItems || []).filter((item) => item._id !== id),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          runCloudMutation(() => deleteExperienceItemFromCloud(id));
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const toggleExperienceItemActive = useCallback(
@@ -375,9 +816,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         experienceItems: (prev.experienceItems || []).map((item) =>
           item._id === id ? { ...item, ativo: !item.ativo } : item
         ),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          const target = (dataRef.current.experienceItems || []).find((x) => x._id === id);
+          if (target) {
+            runCloudMutation((u) => pushExperienceItemToCloud(u, target));
+          }
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const reorderExperienceItem = useCallback(
@@ -394,18 +843,276 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           id,
           direction
         ),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          runCloudMutation(async (u) => {
+            const catItems = (dataRef.current.experienceItems || []).filter(
+              (x) => x.categoryId === categoryId
+            );
+            for (const entry of catItems) {
+              await pushExperienceItemToCloud(u, entry);
+            }
+          });
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
+  );
+
+  const saveDigitalMenu = useCallback(
+    async (menu: DigitalMenu): Promise<boolean> => {
+      const normalized = normalizeDigitalMenus([menu])[0];
+      const ok = await persistNextData((prev) => {
+        const current = normalizeDigitalMenus(prev.digitalMenus);
+        const exists = current.some((m) => m.id === normalized.id);
+        let nextMenus = exists
+          ? current.map((m) => (m.id === normalized.id ? normalized : m))
+          : [...current, normalized];
+
+        if (normalized.isDefault) {
+          nextMenus = setDefaultMenuInList(nextMenus, normalized.id);
+        }
+        return {
+          ...prev,
+          digitalMenus: nextMenus,
+        };
+      }, true);
+
+      if (ok) {
+        const activeUser = firebaseUserRef.current;
+        if (activeUser) {
+          try {
+            const res = await saveAdminMenu(activeUser, normalized);
+            if (res.priceChanges.length > 0) {
+              setRestaurantPriceHistory((prev) => [...res.priceChanges, ...prev].slice(0, 200));
+            }
+            if (res.auditLog) {
+              setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
+            }
+          } catch (err) {
+            console.warn('Server menu sync warning:', err);
+          }
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation(async (u) => {
+            const list = dataRef.current.digitalMenus || [];
+            if (normalized.isDefault) {
+              for (const m of list) {
+                await pushDigitalMenuToCloud(u, m);
+              }
+            } else {
+              const target = list.find((m) => m.id === normalized.id);
+              if (target) await pushDigitalMenuToCloud(u, target);
+            }
+          });
+        }
+      }
+      return ok;
+    },
+    [persistNextData, runCloudMutation]
+  );
+
+  const deleteDigitalMenu = useCallback(
+    async (menuId: string): Promise<boolean> => {
+      const ok = await persistNextData((prev) => {
+        const remaining = (prev.digitalMenus || []).filter((m) => m.id !== menuId);
+        if (remaining.length > 0 && !remaining.some((m) => m.isDefault)) {
+          remaining[0] = { ...remaining[0], isDefault: true, active: true };
+        }
+        return {
+          ...prev,
+          digitalMenus: remaining,
+        };
+      }, true);
+
+      if (ok) {
+        const activeUser = firebaseUserRef.current;
+        if (activeUser) {
+          try {
+            await deleteAdminMenu(activeUser, menuId);
+          } catch (err) {
+            console.warn('Server delete menu warning:', err);
+          }
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation(async (u) => {
+            await deleteDigitalMenuFromCloud(menuId);
+            const list = dataRef.current.digitalMenus || [];
+            for (const m of list) {
+              await pushDigitalMenuToCloud(u, m);
+            }
+          });
+        }
+      }
+      return ok;
+    },
+    [persistNextData, runCloudMutation]
+  );
+
+  const duplicateDigitalMenuById = useCallback(
+    async (menuId: string): Promise<DigitalMenu | null> => {
+      const current = normalizeDigitalMenus(dataRef.current.digitalMenus);
+      const source = current.find((m) => m.id === menuId);
+      if (!source) return null;
+      const copy = duplicateDigitalMenu(source, current);
+      const ok = await persistNextData(
+        (prev) => ({
+          ...prev,
+          digitalMenus: [...normalizeDigitalMenus(prev.digitalMenus), copy],
+        }),
+        true
+      );
+      if (ok) {
+        const activeUser = firebaseUserRef.current;
+        if (activeUser) {
+          void saveAdminMenu(activeUser, copy).catch(() => undefined);
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation((u) => pushDigitalMenuToCloud(u, copy));
+        }
+        return copy;
+      }
+      return null;
+    },
+    [persistNextData, runCloudMutation]
+  );
+
+  const setDefaultDigitalMenuById = useCallback(
+    async (menuId: string): Promise<boolean> => {
+      const ok = await persistNextData(
+        (prev) => ({
+          ...prev,
+          digitalMenus: setDefaultMenuInList(normalizeDigitalMenus(prev.digitalMenus), menuId),
+        }),
+        true
+      );
+      if (ok) {
+        const activeUser = firebaseUserRef.current;
+        const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
+        if (activeUser && target) {
+          void saveAdminMenu(activeUser, target).catch(() => undefined);
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation(async (u) => {
+            for (const m of dataRef.current.digitalMenus || []) {
+              await pushDigitalMenuToCloud(u, m);
+            }
+          });
+        }
+      }
+      return ok;
+    },
+    [persistNextData, runCloudMutation]
+  );
+
+  const toggleDigitalMenuActive = useCallback(
+    async (menuId: string): Promise<boolean> => {
+      const ok = await persistNextData(
+        (prev) => ({
+          ...prev,
+          digitalMenus: normalizeDigitalMenus(prev.digitalMenus).map((m) =>
+            m.id === menuId ? { ...m, active: !m.active } : m
+          ),
+        }),
+        true
+      );
+      if (ok) {
+        const activeUser = firebaseUserRef.current;
+        const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
+        if (activeUser && target) {
+          void saveAdminMenu(activeUser, target).catch(() => undefined);
+        }
+        if (isCloudAdminRef.current && target) {
+          runCloudMutation((u) => pushDigitalMenuToCloud(u, target));
+        }
+      }
+      return ok;
+    },
+    [persistNextData, runCloudMutation]
+  );
+
+  const saveRestaurantProfile = useCallback(
+    async (restaurantId: string, patch: Partial<RestaurantProfile>): Promise<boolean> => {
+      const activeUser = firebaseUserRef.current;
+      if (!ensureAdminAccess(true) || !activeUser) return false;
+      try {
+        const res = await updateAdminRestaurant(activeUser, restaurantId, patch);
+        const savedRest = res.restaurant;
+        await persistNextData((prev) => {
+          const current = normalizeRestaurants(prev.restaurants);
+          const nextRestaurants = current.some((r) => r.id === savedRest.id)
+            ? current.map((r) =>
+                r.id === savedRest.id
+                  ? savedRest
+                  : savedRest.isDefault
+                  ? { ...r, isDefault: false }
+                  : r
+              )
+            : [...current, savedRest];
+          return { ...prev, restaurants: nextRestaurants };
+        }, true);
+        if (res.auditLog) {
+          setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation((u) => pushRestaurantToCloud(u, savedRest));
+        }
+        return true;
+      } catch (err) {
+        setSaveStatus('error');
+        setSaveError(err instanceof Error ? err.message : 'Erro ao atualizar restaurante.');
+        return false;
+      }
+    },
+    [ensureAdminAccess, persistNextData, runCloudMutation]
+  );
+
+  const createRestaurantProfile = useCallback(
+    async (payload: Partial<RestaurantProfile>): Promise<RestaurantProfile | null> => {
+      const activeUser = firebaseUserRef.current;
+      if (!ensureAdminAccess(false) || !activeUser) return null;
+      try {
+        const res = await createAdminRestaurant(activeUser, payload);
+        await persistNextData((prev) => {
+          const currentRest = normalizeRestaurants(prev.restaurants).map((r) =>
+            res.restaurant.isDefault ? { ...r, isDefault: false } : r
+          );
+          const currentMenus = normalizeDigitalMenus(prev.digitalMenus);
+          return {
+            ...prev,
+            restaurants: [...currentRest, res.restaurant],
+            digitalMenus: [...currentMenus, res.menu],
+          };
+        }, false);
+        if (res.auditLog) {
+          setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
+        }
+        if (isCloudAdminRef.current) {
+          runCloudMutation(async (u) => {
+            await pushRestaurantToCloud(u, res.restaurant);
+            await pushDigitalMenuToCloud(u, res.menu);
+          });
+        }
+        return res.restaurant;
+      } catch (err) {
+        setSaveStatus('error');
+        setSaveError(err instanceof Error ? err.message : 'Erro ao criar estabelecimento.');
+        return null;
+      }
+    },
+    [ensureAdminAccess, persistNextData, runCloudMutation]
   );
 
   const saveItem = useCallback(
     (collection: CollectionName, item: any): Promise<boolean> => {
+      let resolvedId = item._id || '';
       return persistNextData((prev) => {
         const list = [...(prev[collection] as any[])];
         const savedId =
           item._id ||
           'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        resolvedId = savedId;
 
         if (item._id) {
           const idx = list.findIndex((x) => x._id === item._id);
@@ -438,9 +1145,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           [collection]: list,
         };
+      }).then((ok) => {
+        if (ok && resolvedId) {
+          const savedTarget = ((dataRef.current[collection] as any[]) || []).find(
+            (x) => x._id === resolvedId
+          );
+          if (savedTarget) {
+            runCloudMutation((u) => pushCatalogItemToCloud(u, collection, savedTarget));
+          }
+        }
+        return ok;
       });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const deleteItem = useCallback(
@@ -448,9 +1165,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return persistNextData((prev) => ({
         ...prev,
         [collection]: (prev[collection] as any[]).filter((x) => x._id !== id),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          runCloudMutation(() => deleteCatalogItemFromCloud(id));
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const toggleItemActive = useCallback(
@@ -460,9 +1182,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         [collection]: (prev[collection] as any[]).map((x) =>
           x._id === id ? { ...x, ativo: !x.ativo } : x
         ),
-      }));
+      })).then((ok) => {
+        if (ok) {
+          const target = ((dataRef.current[collection] as any[]) || []).find((x) => x._id === id);
+          if (target) {
+            runCloudMutation((u) => pushCatalogItemToCloud(u, collection, target));
+          }
+        }
+        return ok;
+      });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const reorderItem = useCallback(
@@ -489,9 +1219,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           [collection]: list,
         };
+      }).then((ok) => {
+        if (ok) {
+          runCloudMutation(async (u) => {
+            for (const entry of (dataRef.current[collection] as any[]) || []) {
+              await pushCatalogItemToCloud(u, collection, entry);
+            }
+          });
+        }
+        return ok;
       });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const seedDemo = useCallback(
@@ -504,14 +1243,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           };
         }
         return DEFAULT_DATA;
+      }).then((ok) => {
+        if (ok) {
+          runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
+        }
+        return ok;
       });
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation]
   );
 
   const resetAll = useCallback((): Promise<boolean> => {
-    return persistNextData(() => DEFAULT_DATA);
-  }, [persistNextData]);
+    return persistNextData(() => DEFAULT_DATA).then((ok) => {
+      if (ok) {
+        runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
+      }
+      return ok;
+    });
+  }, [persistNextData, runCloudMutation]);
 
   const formatCurrency = (n: number | string | undefined): string => {
     if (n === '' || n === undefined || n === null) return '';
@@ -611,6 +1360,43 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
   }, [data.tests]);
 
+  const digitalMenus = useMemo(
+    () => normalizeDigitalMenus(data.digitalMenus),
+    [data.digitalMenus]
+  );
+
+  const activeDigitalMenus = useMemo(
+    () => resolveActiveDigitalMenus(digitalMenus),
+    [digitalMenus]
+  );
+
+  const defaultDigitalMenu = useMemo(
+    () => resolveDisplayDigitalMenu(digitalMenus),
+    [digitalMenus]
+  );
+
+  const restaurants = useMemo(
+    () => normalizeRestaurants(data.restaurants),
+    [data.restaurants]
+  );
+
+  const activeRestaurants = useMemo(
+    () =>
+      restaurants
+        .filter((r) => r.active !== false)
+        .sort((a, b) => {
+          if (a.isDefault && !b.isDefault) return -1;
+          if (!a.isDefault && b.isDefault) return 1;
+          return a.name.localeCompare(b.name, 'pt-BR');
+        }),
+    [restaurants]
+  );
+
+  const defaultRestaurant = useMemo(
+    () => activeRestaurants.find((r) => r.isDefault) || activeRestaurants[0] || null,
+    [activeRestaurants]
+  );
+
   return (
     <AppContext.Provider
       value={{
@@ -625,6 +1411,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         experienceCategories:
           data.experienceCategories || DEFAULT_DATA.experienceCategories || [],
         experienceItems: data.experienceItems || DEFAULT_DATA.experienceItems || [],
+        digitalMenus,
+        activeDigitalMenus,
+        defaultDigitalMenu,
+        restaurants,
+        activeRestaurants,
+        defaultRestaurant,
+        restaurantPriceHistory,
+        restaurantAuditLogs,
+        isRestaurantAdmin,
+        saveRestaurantProfile,
+        createRestaurantProfile,
+        refreshRestaurantsFromServer,
         activePackages,
         activeTours,
         activeStays,
@@ -641,6 +1439,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteExperienceItem,
         toggleExperienceItemActive,
         reorderExperienceItem,
+        saveDigitalMenu,
+        deleteDigitalMenu,
+        duplicateDigitalMenuById,
+        setDefaultDigitalMenuById,
+        toggleDigitalMenuActive,
         saveItem,
         deleteItem,
         toggleItemActive,
@@ -656,12 +1459,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         adminInitialEditItem,
         clearAdminInitialEditItem,
         openAdminTo,
-        editMode,
+        editMode: editMode && isCloudAdmin,
         setEditMode,
         lightboxIndex,
         setLightboxIndex,
         exportBackupData,
         importBackupData,
+        firebaseUser,
+        isAuthReady,
+        isCloudAdmin,
+        isCloudSyncing,
+        signInWithGoogle,
+        signOutGoogle,
+        syncAllToCloud,
+        hasMobileCartBar,
+        setHasMobileCartBar,
       }}
     >
       {children}

@@ -10,6 +10,7 @@ import {
   getExperienceCategoryConfig,
 } from '../utils/experienceCategories';
 import { compressImageFile } from '../utils/imageUtils';
+import { deleteUploadedImageByUrl, uploadAdminImageFile } from '../utils/serverApi';
 import {
   Camera,
   Utensils,
@@ -45,8 +46,8 @@ const CATEGORY_TABS: Array<{
 }> = [
   {
     id: 'roteiros',
-    badgeClass: 'bg-[#F6F2E4] text-[#253B21] border-[#DDD4BC]',
-    activeRing: 'ring-2 ring-[#32532E] shadow-md',
+    badgeClass: 'bg-[#F6F2E4] text-[#1D373A] border-[#DDD4BC]',
+    activeRing: 'ring-2 ring-[#44757A] shadow-md',
     icon: <Camera size={18} />,
   },
   {
@@ -57,13 +58,13 @@ const CATEGORY_TABS: Array<{
   },
   {
     id: 'cultura',
-    badgeClass: 'bg-[#DE952F] text-[#1F331C] border-[#DE952F]',
-    activeRing: 'ring-2 ring-[#32532E] shadow-md',
+    badgeClass: 'bg-[#DE952F] text-[#172B2D] border-[#DE952F]',
+    activeRing: 'ring-2 ring-[#44757A] shadow-md',
     icon: <Landmark size={18} />,
   },
   {
     id: 'natureza',
-    badgeClass: 'bg-[#44757A] text-[#F6F2E4] border-[#44757A]',
+    badgeClass: 'bg-[#32532E] text-[#F6F2E4] border-[#32532E]',
     activeRing: 'ring-2 ring-[#DE952F] shadow-md',
     icon: <MapPin size={18} />,
   },
@@ -82,6 +83,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
     deleteExperienceItem,
     toggleExperienceItemActive,
     reorderExperienceItem,
+    firebaseUser,
     saveError,
   } = useApp();
 
@@ -182,15 +184,31 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
     const fileArray = Array.from(files);
     setProcessingImagesCount((c) => c + 1);
     try {
-      const dataUrls = await Promise.all(
-        fileArray.map((file) =>
-          compressImageFile(file, { maxDimension: 1600, quality: 0.82 })
-        )
-      );
+      const uploadedUrls: string[] = [];
+      for (const file of fileArray) {
+        if (firebaseUser) {
+          try {
+            const uploaded = await uploadAdminImageFile(file, firebaseUser, {
+              maxDimension: 1600,
+              preserveTransparency: false,
+            });
+            uploadedUrls.push(uploaded.url);
+            continue;
+          } catch {
+            // Fall through to local compressed DataURL if offline or endpoint unavailable
+          }
+        }
+        const compressed = await compressImageFile(file, {
+          maxDimension: 1400,
+          quality: 0.8,
+        });
+        uploadedUrls.push(compressed);
+      }
+
       setEditingItem((prev) => {
         if (!prev) return null;
         const currentFotos = Array.isArray(prev.data.fotos) ? [...prev.data.fotos] : [];
-        const updatedFotos = [...currentFotos, ...dataUrls];
+        const updatedFotos = [...currentFotos, ...uploadedUrls];
         return {
           ...prev,
           data: {
@@ -202,7 +220,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
       });
       showStatus(
         'success',
-        `${dataUrls.length} imagem(ns) otimizada(s)! Clique em "Salvar Item" para gravar.`
+        `${uploadedUrls.length} imagem(ns) adicionada(s)! Clique em "Salvar Item" para gravar.`
       );
     } catch {
       showStatus('error', 'Erro ao processar uma das imagens selecionadas.');
@@ -231,6 +249,10 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
   };
 
   const handleRemovePhoto = (idx: number) => {
+    const targetUrl = editingItem?.data.fotos?.[idx];
+    if (targetUrl && targetUrl.startsWith('/uploads/')) {
+      void deleteUploadedImageByUrl(targetUrl, firebaseUser);
+    }
     setEditingItem((prev) => {
       if (!prev) return null;
       const currentFotos = Array.isArray(prev.data.fotos) ? [...prev.data.fotos] : [];
@@ -305,10 +327,10 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
       <div className="bg-[var(--card)] border border-[var(--line)] rounded-3xl p-6 sm:p-8 shadow-xl space-y-5">
         <div>
           <h2 className="font-serif text-2xl text-[var(--g)] font-bold">
-            Categorias: Roteiros, Gastronomia, Cultura &amp; Natureza
+            Cultura, Gastronomia, Roteiros Turísticos &amp; Belezas Naturais
           </h2>
           <p className="text-xs sm:text-sm text-[var(--ink)]/75 mt-1">
-            Escolha uma das 4 categorias abaixo para editar o nome dela, alterar o nome e as informações de cada experiência interna, trocar imagens ou adicionar novos itens.
+            Escolha uma das 4 categorias abaixo para adicionar imagens e nomes de lugares, pratos, passeios ou belezas naturais, ou editar qualquer item existente.
           </p>
         </div>
 
@@ -337,7 +359,11 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                     <p className="font-serif font-bold text-base leading-tight truncate">
                       {cfg.title}
                     </p>
-                    <p className="text-[11px] opacity-85 truncate">{count} item(ns)</p>
+                    <p className="text-[11px] opacity-85 truncate">
+                      {tab.id === 'natureza'
+                        ? `${cfg.subtitle || 'Belezas naturais'} · ${count}`
+                        : `${count} item(ns)`}
+                    </p>
                   </div>
                 </div>
               </button>
@@ -504,18 +530,18 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
             className="space-y-6"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="space-y-1.5">
+              <div className="md:col-span-2 space-y-1.5">
                 <label
                   htmlFor="cat-item-name"
                   className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
                 >
-                  Nome do item *
+                  Nome do item / atrativo *
                 </label>
                 <input
                   id="cat-item-name"
                   type="text"
                   required
-                  placeholder="Ex.: Trilha do Manguezal ou Moqueca da Ilha"
+                  placeholder="Ex.: Trilha do Manguezal, Moqueca da Ilha, Rendeiras da Raposa..."
                   value={editingItem.data.nome ?? ''}
                   onChange={(e) =>
                     setEditingItem({
@@ -527,99 +553,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="cat-item-subtitle"
-                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
-                >
-                  Etiqueta / Subtítulo (opcional)
-                </label>
-                <input
-                  id="cat-item-subtitle"
-                  type="text"
-                  placeholder="Ex.: Patrimônio Histórico, Prato Principal..."
-                  value={editingItem.data.subtitulo ?? ''}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      data: { ...editingItem.data, subtitulo: e.target.value },
-                    })
-                  }
-                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
-                />
-              </div>
-
-              <div className="md:col-span-2 space-y-1.5">
-                <label
-                  htmlFor="cat-item-desc"
-                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
-                >
-                  Informações / Descrição
-                </label>
-                <textarea
-                  id="cat-item-desc"
-                  rows={4}
-                  placeholder="Descreva os detalhes desta experiência, passeio, prato ou local..."
-                  value={editingItem.data.descricao ?? ''}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      data: { ...editingItem.data, descricao: e.target.value },
-                    })
-                  }
-                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="cat-item-detail"
-                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
-                >
-                  Duração / Horário / Destaque (opcional)
-                </label>
-                <input
-                  id="cat-item-detail"
-                  type="text"
-                  placeholder="Ex.: 3 horas de passeio ou Centro Histórico"
-                  value={editingItem.data.detalhe ?? ''}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      data: { ...editingItem.data, detalhe: e.target.value },
-                    })
-                  }
-                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="cat-item-price"
-                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
-                >
-                  Valor em R$ (opcional)
-                </label>
-                <input
-                  id="cat-item-price"
-                  type="number"
-                  step="0.01"
-                  placeholder="Deixe vazio para não exibir preço"
-                  value={editingItem.data.preco ?? ''}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      data: {
-                        ...editingItem.data,
-                        preco: e.target.value === '' ? '' : Number(e.target.value),
-                      },
-                    })
-                  }
-                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
-                />
-              </div>
-
-              {/* Multi-Photo Manager */}
+              {/* Multi-Photo Manager right after Name */}
               <div className="md:col-span-2 space-y-3 p-5 rounded-2xl bg-[var(--off)] border border-[var(--line)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -631,7 +565,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                       Envie fotos do seu aparelho ou cole links de imagem. A 1ª foto é a capa principal.
                     </p>
                   </div>
-                  <span className="text-xs bg-[#DE952F]/20 text-[#1F331C] font-semibold px-2.5 py-1 rounded-full">
+                  <span className="text-xs bg-[#DE952F]/20 text-[#172B2D] font-semibold px-2.5 py-1 rounded-full">
                     {(editingItem.data.fotos || []).length} imagem(ns)
                   </span>
                 </div>
@@ -701,7 +635,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                       multiple
                       className="hidden"
                       onChange={(e) => {
-                        handleUploadPhotos(e.target.files);
+                        void handleUploadPhotos(e.target.files);
                         e.target.value = '';
                       }}
                     />
@@ -731,6 +665,98 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="cat-item-subtitle"
+                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
+                >
+                  Etiqueta / Subtítulo (opcional)
+                </label>
+                <input
+                  id="cat-item-subtitle"
+                  type="text"
+                  placeholder="Ex.: Patrimônio Histórico, Prato Principal..."
+                  value={editingItem.data.subtitulo ?? ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      data: { ...editingItem.data, subtitulo: e.target.value },
+                    })
+                  }
+                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="cat-item-detail"
+                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
+                >
+                  Local / Duração / Destaque (opcional)
+                </label>
+                <input
+                  id="cat-item-detail"
+                  type="text"
+                  placeholder="Ex.: 3 horas de passeio ou Orla da Raposa"
+                  value={editingItem.data.detalhe ?? ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      data: { ...editingItem.data, detalhe: e.target.value },
+                    })
+                  }
+                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label
+                  htmlFor="cat-item-desc"
+                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
+                >
+                  Informações / Descrição (opcional)
+                </label>
+                <textarea
+                  id="cat-item-desc"
+                  rows={3}
+                  placeholder="Descreva os detalhes desta experiência, passeio, prato ou beleza natural (opcional)..."
+                  value={editingItem.data.descricao ?? ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      data: { ...editingItem.data, descricao: e.target.value },
+                    })
+                  }
+                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="cat-item-price"
+                  className="block text-xs font-semibold text-[var(--gm)] uppercase tracking-wide"
+                >
+                  Valor em R$ (opcional)
+                </label>
+                <input
+                  id="cat-item-price"
+                  type="number"
+                  step="0.01"
+                  placeholder="Deixe vazio para não exibir preço"
+                  value={editingItem.data.preco ?? ''}
+                  onChange={(e) =>
+                    setEditingItem({
+                      ...editingItem,
+                      data: {
+                        ...editingItem.data,
+                        preco: e.target.value === '' ? '' : Number(e.target.value),
+                      },
+                    })
+                  }
+                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl p-3 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--g)]"
+                />
               </div>
 
               <div className="flex items-center gap-3 pt-2">

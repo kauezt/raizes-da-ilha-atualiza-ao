@@ -16,7 +16,7 @@ const DEFAULT_CATS: ExperienceCategoryConfig[] = [
     title: 'Roteiros Turísticos',
     subtitle: 'Passeios imperdíveis',
     modalTitle: 'Roteiros Turísticos',
-    modalSubtitle: 'Passeios guiados por São Luís e igarapés.',
+    modalSubtitle: 'Passeios guiados pela Raposa e igarapés.',
   },
   {
     id: 'gastronomia',
@@ -126,3 +126,23 @@ test('reorderCategoryItemsList swaps order within the same category only', () =>
   );
   assert.equal(getCategoryItems(reordered, 'cultura', false)[0].ordem, 1);
 });
+
+test('upsertExperienceItemList supports name and photo only without optional description for all 4 categories', () => {
+  let list: ExperienceCategoryItem[] = [];
+  for (const categoryId of ['roteiros', 'gastronomia', 'cultura', 'natureza'] as const) {
+    list = upsertExperienceItemList(list, {
+      categoryId,
+      nome: `Atrativo ${categoryId}`,
+      fotos: [`https://example.com/${categoryId}.jpg`],
+    });
+  }
+
+  for (const categoryId of ['roteiros', 'gastronomia', 'cultura', 'natureza'] as const) {
+    const items = getCategoryItems(list, categoryId, true);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].nome, `Atrativo ${categoryId}`);
+    assert.equal(items[0].foto, `https://example.com/${categoryId}.jpg`);
+    assert.equal(items[0].descricao, '');
+  }
+});
+

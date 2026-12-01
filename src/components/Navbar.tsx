@@ -10,7 +10,7 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ onOpenGallery }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { getWhatsAppUrl } = useApp();
+  const { settings, getWhatsAppUrl } = useApp();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -26,20 +26,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenGallery }) => {
     active?: boolean;
     onClick?: () => void;
   }> = [
-    { href: '#top', label: 'Início', active: true },
-    { href: '#sobre', label: 'Sobre' },
-    { href: '#experiencias', label: 'Experiências' },
-    { label: 'Galeria', onClick: onOpenGallery },
-    { href: '#contato', label: 'Contato' },
+    { href: '#top', label: settings.navHomeLabel || 'Início', active: true },
+    { href: '#sobre', label: settings.navAboutLabel || 'Sobre' },
+    { href: '#experiencias', label: settings.navExperiencesLabel || 'Experiências' },
+    { label: settings.navGalleryLabel || 'Galeria', onClick: onOpenGallery },
+    { href: '#contato', label: settings.navContactLabel || 'Contato' },
   ];
+
+  const ctaLabel = settings.navCtaText || 'Reserve sua visita';
 
   return (
     <nav
       id="nav"
       className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 py-2.5 ${
         isScrolled
-          ? 'bg-[#243E21]/98 backdrop-blur-md shadow-lg shadow-black/25 border-b border-white/10'
-          : 'bg-[#32532E]/96 backdrop-blur-sm border-b border-white/10'
+          ? 'bg-[#31575B]/98 backdrop-blur-md shadow-lg shadow-black/25 border-b border-white/10'
+          : 'bg-[#44757A]/96 backdrop-blur-sm border-b border-white/10'
       }`}
     >
       <div className="max-w-[1180px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-4 lg:gap-8">
@@ -84,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenGallery }) => {
             className="btn-primary inline-flex items-center gap-2 text-xs font-bold px-5 py-2.5 rounded-full transition-all duration-200 whitespace-nowrap shrink-0 shadow-md shadow-black/15"
           >
             <Calendar size={14} />
-            <span>Reserve sua visita</span>
+            <span>{ctaLabel}</span>
           </a>
         </div>
 
@@ -101,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenGallery }) => {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#243E21]/98 border-t border-white/10 px-5 py-6 flex flex-col gap-3 text-center animate-fadeIn shadow-2xl">
+        <div className="lg:hidden bg-[#31575B]/98 border-t border-white/10 px-5 py-6 flex flex-col gap-3 text-center animate-fadeIn shadow-2xl">
           {navItems.map((item) =>
             item.onClick ? (
               <button
@@ -133,16 +135,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenGallery }) => {
               className="btn-primary inline-flex items-center justify-center gap-2 text-sm font-bold py-3 rounded-full text-center"
             >
               <Calendar size={16} />
-              Reserve sua visita
+              {ctaLabel}
             </a>
             <a
-              href={getWhatsAppUrl('Olá! Gostaria de informações sobre o Raízes da Ilha.')}
+              href={getWhatsAppUrl(
+                settings.whatsappDefaultMsg ||
+                  'Olá! Gostaria de informações sobre o Raízes da Ilha.'
+              )}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileMenuOpen(false)}
               className="border border-[#F6F2E4]/60 text-[#F6F2E4] hover:bg-white/10 text-sm font-semibold py-2.5 rounded-full text-center transition-colors"
             >
-              Falar no WhatsApp
+              {settings.navWhatsappCtaText || 'Falar no WhatsApp'}
             </a>
           </div>
         </div>

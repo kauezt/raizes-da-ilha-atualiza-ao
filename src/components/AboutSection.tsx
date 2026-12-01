@@ -9,13 +9,13 @@ export const AboutSection: React.FC = () => {
   return (
     <section
       id="sobre"
-      className="py-20 sm:py-24 bg-[#F6F2E4] text-[#253822] relative overflow-hidden"
+      className="py-20 sm:py-24 bg-[#F6F2E4] text-[#1C3437] relative overflow-hidden"
     >
       {/* Subtle colonial architecture & royal palm line illustration matching reference bottom-right */}
       <svg
         viewBox="0 0 420 260"
         fill="none"
-        className="hidden md:block absolute right-0 bottom-0 w-[380px] lg:w-[440px] text-[#32532E]/[0.18] pointer-events-none select-none"
+        className="hidden md:block absolute right-0 bottom-0 w-[380px] lg:w-[440px] text-[#44757A]/[0.18] pointer-events-none select-none"
         aria-hidden="true"
       >
         {/* Palm Tree Right */}
@@ -53,7 +53,7 @@ export const AboutSection: React.FC = () => {
                 className="absolute left-0 top-7 bottom-7 w-16 rounded-2xl bg-[#B74C1E]"
                 aria-hidden="true"
               />
-              <div className="relative aspect-[4/3] rounded-[28px] overflow-hidden shadow-xl shadow-black/15 bg-[#32532E]">
+              <div className="relative aspect-[4/3] rounded-[28px] overflow-hidden shadow-xl shadow-black/15 bg-[#44757A]">
                 {settings.aboutImage ? (
                   <img
                     src={settings.aboutImage}
@@ -63,7 +63,7 @@ export const AboutSection: React.FC = () => {
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[#F6F2E4]/60 text-sm">
-                    Centro Histórico de São Luís
+                    Paisagens e Tradições da Raposa
                   </div>
                 )}
               </div>
@@ -79,11 +79,11 @@ export const AboutSection: React.FC = () => {
               </p>
             </div>
 
-            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.4rem] xl:text-[2.55rem] font-bold text-[#253B21] leading-[1.12]">
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.4rem] xl:text-[2.55rem] font-bold text-[#1D373A] leading-[1.12]">
               {settings.aboutTitle || 'Da proposta à página publicada'}
             </h2>
 
-            <p className="text-sm sm:text-base text-[#253822]/85 leading-relaxed whitespace-pre-line max-w-xl">
+            <p className="text-sm sm:text-base text-[#1C3437]/85 leading-relaxed whitespace-pre-line max-w-xl">
               {settings.aboutText}
             </p>
 
@@ -92,7 +92,7 @@ export const AboutSection: React.FC = () => {
                 href="#questionario"
                 className="btn-green inline-flex items-center gap-2.5 px-6 py-3 rounded-full text-sm font-semibold shadow-md"
               >
-                <span>Conheça mais</span>
+                <span>{settings.aboutCtaText || 'Conheça mais'}</span>
                 <ArrowRight size={16} />
               </a>
             </div>

@@ -1,6 +1,8 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { ArrowRight } from 'lucide-react';
+import { InstagramIcon } from './InstagramIcon';
+import { resolveHeroInstagramUrl } from '../utils/siteContent';
 import { SectionEditBadge } from './SectionEditBadge';
 
 export const Hero: React.FC = () => {
@@ -8,10 +10,10 @@ export const Hero: React.FC = () => {
 
   const heroBgStyle: React.CSSProperties = settings.heroImage
     ? {
-        backgroundImage: `linear-gradient(90deg, #32532E 0%, rgba(50, 83, 46, 0.94) 30%, rgba(50, 83, 46, 0.48) 58%, rgba(50, 83, 46, 0.08) 100%), linear-gradient(180deg, rgba(50, 83, 46, 0.35) 0%, rgba(50, 83, 46, 0.06) 52%, rgba(50, 83, 46, 0.55) 100%), url('${settings.heroImage}')`,
+        backgroundImage: `linear-gradient(90deg, #44757A 0%, rgba(68, 117, 122, 0.94) 30%, rgba(68, 117, 122, 0.48) 58%, rgba(68, 117, 122, 0.08) 100%), linear-gradient(180deg, rgba(68, 117, 122, 0.35) 0%, rgba(68, 117, 122, 0.06) 52%, rgba(68, 117, 122, 0.55) 100%), url('${settings.heroImage}')`,
       }
     : {
-        backgroundImage: `linear-gradient(135deg, #32532E, #40683B 60%, #243E21)`,
+        backgroundImage: `linear-gradient(135deg, #44757A, #578B90 60%, #31575B)`,
       };
 
   const rawHeroTitle = (settings.heroTitle || settings.name || 'Raízes da Ilha').trim();
@@ -45,16 +47,29 @@ export const Hero: React.FC = () => {
 
           <p className="text-sm sm:text-base lg:text-[1.05rem] text-[#F6F2E4]/92 leading-relaxed font-normal max-w-[420px]">
             {settings.heroSub ||
-              'Descubra São Luís de um jeito único, conectando história, cultura e natureza.'}
+              'Descubra a Raposa de um jeito único, conectando história, cultura e natureza.'}
           </p>
 
-          <div className="flex flex-wrap items-center gap-4 pt-2">
+          <div className="flex flex-col items-start gap-3 pt-2">
             <a
               href={settings.heroCta1Link || '#experiencias'}
+              data-testid="hero-primary-cta"
               className="btn-primary inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full font-bold text-sm transition-all duration-200 shadow-lg shadow-black/25"
             >
               <span>{settings.heroCta1Text || 'Explore a Ilha'}</span>
               <ArrowRight size={17} />
+            </a>
+
+            <a
+              href={resolveHeroInstagramUrl(settings)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="hero-instagram-cta"
+              className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full font-semibold text-sm text-[#F6F2E4] bg-[#F6F2E4]/14 hover:bg-[#F6F2E4]/24 backdrop-blur-sm border border-[#F6F2E4]/45 hover:border-[#DE952F] transition-all duration-200 shadow-md shadow-black/15"
+            >
+              <InstagramIcon size={17} className="text-[#DE952F] shrink-0" />
+              <span>{settings.heroCta2Text || 'Veja nossa hospedagem e barcos'}</span>
+              <ArrowRight size={15} className="shrink-0 opacity-85" />
             </a>
           </div>
         </div>

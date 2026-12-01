@@ -1,5 +1,7 @@
 import { AppData } from '../types';
 import { WHATSAPP_CONFIG } from '../config/whatsapp';
+import { DEFAULT_DIGITAL_MENUS } from '../utils/digitalMenu';
+import { TOUR_TIDE_MANDATORY_NOTICE } from '../utils/questionnaire';
 import heroSaoLuisImg from '../assets/images/hero_sao_luis_casaroes_1795279163440.jpg';
 import sobreCentroImg from '../assets/images/sobre_centro_historico_1795279163123.jpg';
 import experienciasIlhaImg from '../assets/images/experiencias_ilha_por_do_sol_1795279163951.jpg';
@@ -15,22 +17,23 @@ export const DEFAULT_DATA: AppData = {
     tiktok: 'https://tiktok.com/@raizesdailha',
     youtube: 'https://youtube.com/@raizesdailha',
     email: 'contato@raizesdailha.com.br',
-    address: 'São Luís — Maranhão, Brasil',
+    address: 'Raposa — Maranhão, Brasil',
 
     // Hero
-    heroBadge: 'Raízes da Ilha • São Luís – MA',
+    heroBadge: 'Raízes da Ilha • Raposa – MA',
     heroTitle: 'Raízes da Ilha',
-    heroSub: 'Descubra São Luís de um jeito único, conectando história, cultura e natureza.',
+    heroSub: 'Descubra a Raposa de um jeito único, conectando história, cultura e natureza.',
     heroImage: heroSaoLuisImg,
     heroCta1Text: 'Explore a Ilha',
     heroCta1Link: '#experiencias',
-    heroCta2Text: 'Reserve sua visita',
+    heroCta2Text: 'Veja nossa hospedagem e barcos',
+    heroCta2Link: '',
     heroScrollText: 'Role para explorar',
 
     // About
     aboutEyebrow: 'Sobre o projeto',
     aboutTitle: 'Da proposta à página publicada',
-    aboutText: 'A Raízes da Ilha nasceu para valorizar o que há de mais autêntico em São Luís: sua história, seu povo e suas raízes.\n\nAqui, você encontra roteiros, cultura, gastronomia e muito mais, tudo pensado para te conectar com a essência da nossa ilha.',
+    aboutText: 'A Raízes da Ilha nasceu para valorizar o que há de mais autêntico na Raposa: sua história, seu povo e suas raízes.\n\nAqui, você encontra roteiros, cultura, gastronomia e muito mais, tudo pensado para te conectar com a essência da nossa ilha.',
     aboutImage: sobreCentroImg,
     aboutChips: '📸 Roteiros Turísticos\n🍽️ Gastronomia\n🏛️ Cultura\n📍 Natureza',
     aboutBadgeTitle: 'Patrimônio & Natureza',
@@ -61,7 +64,7 @@ export const DEFAULT_DATA: AppData = {
     // Gallery
     galleryEyebrow: 'Galeria de Fotos',
     galleryTitle: 'Momentos na ilha',
-    gallerySub: 'Casarões coloniais, pôr do sol na orla, sabores da terra e as belezas naturais de São Luís e da Raposa.',
+    gallerySub: 'Paisagens costeiras, pôr do sol na orla, sabores da terra e as belezas naturais da Raposa.',
 
     // Testimonials
     testEyebrow: 'Depoimentos',
@@ -79,10 +82,116 @@ export const DEFAULT_DATA: AppData = {
     contactSub: 'Estamos à disposição para tirar dúvidas, verificar disponibilidades de maré e formatar o melhor roteiro para você e sua família.',
     contactCta: 'Enviar mensagem no WhatsApp',
 
+    // Page & Navigation
+    pageTitle: 'Raízes da Ilha — Turismo, Cultura e Natureza na Raposa',
+    navHomeLabel: 'Início',
+    navAboutLabel: 'Sobre',
+    navExperiencesLabel: 'Experiências',
+    navGalleryLabel: 'Galeria',
+    navContactLabel: 'Contato',
+    navCtaText: 'Reserve sua visita',
+    navWhatsappCtaText: 'Falar no WhatsApp',
+    aboutCtaText: 'Conheça mais',
+    footerWhatsappLabel: 'Atendimento WhatsApp',
+
+    // Experiences Section (#experiencias)
+    experiencesEyebrow: 'O que você encontra',
+    experiencesTitle: 'Tudo sobre\na Raposa em um só lugar.',
+    experiencesSub: 'Explore, descubra e viva a ilha com a gente.',
+    experiencesImage: experienciasIlhaImg,
+
+    // Plan Your Experience Section
+    planEyebrow: 'Planeje sua experiência',
+    planTitle: 'Da ideia ao passeio perfeito',
+    planSub: 'Siga alguns passos simples e comece sua jornada pela ilha.',
+    planStep1Title: 'Explore',
+    planStep1Desc: 'Conheça nossas opções de passeios',
+    planStep2Title: 'Escolha',
+    planStep2Desc: 'Reserve a experiência que mais combina com você',
+    planStep3Title: 'Viva',
+    planStep3Desc: 'Aproveite cada momento na Raposa!',
+    planCardPhrase: 'Mais que um destino,\numa conexão.',
+    planCardCtaText: 'Reserve agora',
+    planCardImage: heroSaoLuisImg,
+
+    // Questionnaire Step 1 Cards
+    qCardPasseioTitle: 'Passeio de barco',
+    qCardPasseioDesc: 'Navegação pelos igarapés, manguezais e paisagens naturais da Raposa.',
+    qCardPasseioImage: experienciasIlhaImg,
+    qCardHospedagemTitle: 'Hospedagem',
+    qCardHospedagemDesc: 'Descanso acolhedor em contato com a tranquilidade das águas.',
+    qCardHospedagemImage: 'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=900&q=80',
+    qCardRestauranteTitle: 'Restaurante',
+    qCardRestauranteDesc: 'Gastronomia regional preparada com ingredientes frescos locais.',
+    qCardRestauranteImage: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=900&q=80',
+    qCardTudoTitle: 'Quero aproveitar tudo',
+    qCardTudoDesc: 'Seleciona passeio de barco + hospedagem + restaurante para uma vivência completa.',
+    qCardTudoImage: sobreCentroImg,
+
+    // Questionnaire Texts, Steps & Buttons
+    qStep1Tab: 'Experiências',
+    qStep2Tab: 'Pessoas',
+    qStep3Tab: 'Detalhes',
+    qStep4Tab: 'Contato',
+    qStep5Tab: 'Resumo',
+    qStep1Title: 'O que você gostaria de aproveitar na Raposa?',
+    qStep1Sub: 'Você pode escolher um serviço específico ou combinar vários. Ao clicar em “Quero aproveitar tudo”, os três são marcados automaticamente e você continua livre para ajustar como preferir.',
+    qCardChooseText: 'Escolher',
+    qCardSelectedText: 'Selecionado',
+    qEmptySelectionText: 'Nenhuma experiência selecionada ainda.',
+    qStep2Title: 'Quantas pessoas participarão dessa experiência?',
+    qStep2Sub: 'Separe entre adultos e crianças (se houver) para que nossa equipe prepare a melhor opção para o seu grupo.',
+    qAdultsLabel: 'Adultos',
+    qAdultsHint: 'A partir de 12 anos · Mínimo 1',
+    qChildrenLabel: 'Crianças',
+    qChildrenHint: 'Opcional · Menores de 12 anos',
+    qGroupSummaryLabel: 'Resumo do grupo:',
+    qStep3Title: 'Detalhes dos serviços selecionados',
+    qStep3Sub: 'As datas e o tempo de hospedagem são opcionais — se você ainda estiver planejando a viagem, pode deixar em branco e avançar normalmente.',
+    qTourDateLabel: 'Qual data pretende realizar o passeio? (opcional)',
+    qTourTideNotice: TOUR_TIDE_MANDATORY_NOTICE,
+    qTourNotesLabel: 'Existe alguma preferência ou observação sobre o passeio?',
+    qTourNotesPlaceholder: 'Ex.: preferência de turno, passeio mais tranquilo, interesse em fotografia...',
+    qStayDurationLabel: 'Quantos dias ou horas pretende se hospedar? (opcional)',
+    qStayDurationPlaceholder: 'Ex.: 2 dias, 1 fim de semana, 6 horas...',
+    qStayDurationHelp: 'Os valores da hospedagem são calculados automaticamente por faixa de pessoas. Confirme disponibilidade de datas pelo WhatsApp.',
+    qStayGuestsLabel: 'Quantas pessoas ficarão hospedadas?',
+    qStayGuestsHelp: 'Ajuste caso apenas parte do grupo vá se hospedar.',
+    qRestDateLabel: 'Para qual data deseja o atendimento? (opcional)',
+    qRestNotesLabel: 'Existe alguma observação ou preferência?',
+    qRestNotesPlaceholder: 'Ex.: almoço ou jantar, restrições alimentares, ocasião especial...',
+    qAdditionalNotesLabel: 'Observações adicionais (opcional)',
+    qAdditionalNotesPlaceholder: 'Deseja informar horário previsto de chegada na Raposa ou algum detalhe extra?',
+    qStep4Title: 'Seus dados de contato',
+    qStep4SubAuto: 'Ao finalizar esta etapa, você será encaminhado para o WhatsApp {numero} com o resumo completo das suas respostas para receber valores e disponibilidade.',
+    qStep4SubManual: 'Na próxima tela você verá o resumo completo para encaminhar diretamente ao WhatsApp do Raízes da Ilha. Nossa equipe responderá com valores, disponibilidade e opções personalizadas.',
+    qContactNameLabel: 'Seu nome *',
+    qContactNamePlaceholder: 'Ex.: Mariana Silva',
+    qContactPhoneLabel: 'Telefone ou WhatsApp (opcional)',
+    qContactPhonePlaceholder: 'Ex.: (98) 99999-9999',
+    qStep4InfoNote: 'Os valores exibidos no resumo são calculados em tempo real conforme os serviços e a quantidade de pessoas escolhidas. Ao finalizar, nossa equipe confirmará disponibilidade e detalhes pelo WhatsApp.',
+    qStep5Title: 'Resumo da sua solicitação',
+    qStep5Sub: 'Confira as informações abaixo antes de abrir o WhatsApp. Se precisar ajustar qualquer detalhe, basta clicar em editar.',
+    qStep5CtaText: 'Solicitar orçamento pelo WhatsApp',
+    qStep5Hint: 'O WhatsApp ({numero}) abrirá com a mensagem preenchida para você revisar e enviar.',
+    qBtnBackText: 'Voltar',
+    qBtnNextText: 'Avançar',
+    qBtnFinishWhatsappText: 'Finalizar e ir para o WhatsApp',
+    qBtnResetText: 'Nova simulação',
+    qWhatsappGreeting: 'Olá! Gostaria de solicitar um orçamento para conhecer a Raposa com o Raízes da Ilha.',
+    qWhatsappOutro: 'Gostaria de receber informações sobre valores, disponibilidade e opções de pacotes.',
+
+    // Experience Modal
+    modalBackText: 'Voltar ao site',
+    modalGalleryLinkText: 'Abrir galeria completa em tela cheia →',
+    modalPlanCtaText: 'Planejar com essa experiência',
+    modalEmptyTitle: 'Nenhum item ativo nesta categoria no momento.',
+    modalEmptySub: 'Adicione ou ative itens em "Categorias & Experiências" para exibi-los aqui.',
+
     // Footer
-    footerText: 'Descubra São Luís e a ilha de um jeito único, conectando história, cultura e natureza.',
+    footerText: 'Descubra a Raposa e a ilha de um jeito único, conectando história, cultura e natureza.',
     footerCopyright: 'Todos os direitos reservados.',
-    footerSub: 'São Luís — Maranhão, Brasil',
+    footerSub: 'Raposa — Maranhão, Brasil',
   },
   packages: [
     {
@@ -204,67 +313,13 @@ export const DEFAULT_DATA: AppData = {
       ativo: true,
     },
   ],
-  dishes: [
-    {
-      _id: 'dish-1',
-      nome: 'Moqueca Raízes da Ilha',
-      descricao: 'Peixe nobre pescado na manhã com camarão fresco, cozido lentamente na panela de barro com leite de coco natural, dendê suave, pimentões, pirão denso e arroz branco soltinho.',
-      categoria: 'Pratos Principais',
-      preco: 140,
-      foto: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=900&q=80',
-      fotos: [
-        'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=900&q=80',
-      ],
-      ordem: 1,
-      ativo: true,
-    },
-    {
-      _id: 'dish-2',
-      nome: 'Casquinha de Caranguejo do Mangue',
-      descricao: 'Carne desfiada de caranguejo graúdo temperada com ervas locais, cebola roxa e manteiga de garrafa, servida na concha com farofa crocante de banana-da-terra.',
-      categoria: 'Entradas & Petiscos',
-      preco: 42,
-      foto: 'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=900&q=80',
-      fotos: [
-        'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=900&q=80',
-      ],
-      ordem: 2,
-      ativo: true,
-    },
-    {
-      _id: 'dish-3',
-      nome: 'Peixe Inteiro na Folha de Bananeira',
-      descricao: 'Robalo ou tainha fresca assada na brasa com marinada de limão-cravo e alho-poró, acompanhado de vinagrete de feijão fradinho e mandioca na manteiga.',
-      categoria: 'Pratos Principais',
-      preco: 115,
-      foto: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=80',
-      fotos: [
-        'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=80',
-      ],
-      ordem: 3,
-      ativo: true,
-    },
-    {
-      _id: 'dish-4',
-      nome: 'Drink Manguezal Suave',
-      descricao: 'Cachaça artesanal envelhecida em barril de umburana, calda de cajá fresco, toque de gengibre e espuma cremosa de capim-santo.',
-      categoria: 'Bebidas & Coquetéis',
-      preco: 28,
-      foto: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=900&q=80',
-      fotos: [
-        'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=900&q=80',
-      ],
-      ordem: 4,
-      ativo: true,
-    },
-  ],
+  dishes: [],
   gallery: [
     {
       _id: 'gal-1',
       foto: heroSaoLuisImg,
-      titulo: 'Casarões Coloniais na Orla de São Luís',
-      descricao: 'Entardecer dourado entre as palmeiras imperiais e a arquitetura histórica da ilha.',
+      titulo: 'Casarões e Orla da Raposa',
+      descricao: 'Entardecer dourado entre as palmeiras e a arquitetura tradicional da Raposa.',
       principal: true,
       ordem: 1,
       ativo: true,
@@ -272,8 +327,8 @@ export const DEFAULT_DATA: AppData = {
     {
       _id: 'gal-2',
       foto: sobreCentroImg,
-      titulo: 'Ruas Históricas e Azulejaria',
-      descricao: 'Cores vivas e casarões tombados do Centro Histórico de São Luís.',
+      titulo: 'Ruas Históricas e Artesanato Local',
+      descricao: 'Cores vivas, rendas de bilro e tradições culturais da Raposa.',
       principal: false,
       ordem: 2,
       ativo: true,
@@ -350,7 +405,7 @@ export const DEFAULT_DATA: AppData = {
       title: 'Roteiros Turísticos',
       subtitle: 'Passeios imperdíveis',
       modalTitle: 'Roteiros Turísticos',
-      modalSubtitle: 'Passeios guiados por São Luís, igarapés e bancos de areia da ilha.',
+      modalSubtitle: 'Passeios guiados pela Raposa, igarapés e bancos de areia da ilha.',
     },
     {
       id: 'gastronomia',
@@ -499,11 +554,11 @@ export const DEFAULT_DATA: AppData = {
     {
       _id: 'exp-cul-1',
       categoryId: 'cultura',
-      nome: 'Casarões Coloniais na Orla de São Luís',
-      subtitulo: 'Patrimônio Histórico',
+      nome: 'Casarões e Orla da Raposa',
+      subtitulo: 'Patrimônio & Tradição',
       descricao:
-        'Entardecer dourado entre as palmeiras imperiais e os sobrados históricos tombados da capital maranhense.',
-      detalhe: 'Centro Histórico',
+        'Entardecer dourado entre as palmeiras, embarcações artesanais e o cotidiano acolhedor da Raposa.',
+      detalhe: 'Orla da Raposa',
       preco: '',
       foto: heroSaoLuisImg,
       fotos: [heroSaoLuisImg],
@@ -513,10 +568,10 @@ export const DEFAULT_DATA: AppData = {
     {
       _id: 'exp-cul-2',
       categoryId: 'cultura',
-      nome: 'Ruas Históricas e Azulejaria Portuguesa',
+      nome: 'Rendeiras e Tradições da Raposa',
       subtitulo: 'Memória & Arte',
       descricao:
-        'Caminhos de pedra, fachadas coloridas revestidas de azulejos seculares e histórias vivas da cultura ludovicense.',
+        'Caminhos encantadores, rendas de bilro feitas à mão e histórias vivas da cultura tradicional da Raposa.',
       detalhe: 'Visitação guiada',
       preco: '',
       foto: sobreCentroImg,
@@ -590,4 +645,5 @@ export const DEFAULT_DATA: AppData = {
       ativo: true,
     },
   ],
+  digitalMenus: DEFAULT_DIGITAL_MENUS,
 };

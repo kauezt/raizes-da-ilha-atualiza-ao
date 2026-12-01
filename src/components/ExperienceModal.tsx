@@ -16,6 +16,7 @@ import {
   MapPin,
   Clock,
   Edit2,
+  Plus,
 } from 'lucide-react';
 
 export type ExperienceCategory = ExperienceCategoryId;
@@ -36,7 +37,7 @@ const CATEGORY_STYLE: Record<
   }
 > = {
   roteiros: {
-    accentBg: 'bg-[#F6F2E4] text-[#253B21]',
+    accentBg: 'bg-[#F6F2E4] text-[#1D373A]',
     service: 'passeio',
     icon: <Camera size={22} />,
   },
@@ -46,12 +47,12 @@ const CATEGORY_STYLE: Record<
     icon: <Utensils size={22} />,
   },
   cultura: {
-    accentBg: 'bg-[#DE952F] text-[#1F331C]',
+    accentBg: 'bg-[#DE952F] text-[#172B2D]',
     service: 'passeio',
     icon: <Landmark size={22} />,
   },
   natureza: {
-    accentBg: 'bg-[#44757A] text-[#F6F2E4]',
+    accentBg: 'bg-[#32532E] text-[#F6F2E4]',
     service: 'hospedagem',
     icon: <MapPin size={22} />,
   },
@@ -64,12 +65,15 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   onOpenGallery,
 }) => {
   const {
+    settings,
     experienceCategories,
     experienceItems,
     formatCurrency,
     editMode,
+    isCloudAdmin,
     openAdminTo,
   } = useApp();
+  const canEdit = isCloudAdmin || editMode;
 
   useEffect(() => {
     if (!category) return;
@@ -98,11 +102,11 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       data-testid="experience-modal"
     >
       <div
-        className="w-full max-w-4xl max-h-[88vh] bg-[#F6F2E4] text-[#253822] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-[#DDD4BC]"
+        className="w-full max-w-4xl max-h-[88vh] bg-[#F6F2E4] text-[#1C3437] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-[#DDD4BC]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#32532E] text-[#F6F2E4] px-6 py-5 flex items-start justify-between gap-4">
+        <div className="bg-[#44757A] text-[#F6F2E4] px-6 py-5 flex items-start justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div
               className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${styleMeta.accentBg}`}
@@ -130,13 +134,29 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         {/* Scrollable Content */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1">
           {items.length === 0 ? (
-            <div className="text-center py-12 px-4 rounded-2xl bg-[#FAF7EE] border border-[#DDD4BC] space-y-2">
-              <p className="font-serif text-xl text-[#32532E] font-bold">
-                Nenhum item ativo nesta categoria no momento.
+            <div className="text-center py-12 px-4 rounded-2xl bg-[#FAF7EE] border border-[#DDD4BC] space-y-3">
+              <p className="font-serif text-xl text-[#44757A] font-bold">
+                {settings.modalEmptyTitle || 'Nenhum item ativo nesta categoria no momento.'}
               </p>
-              <p className="text-xs sm:text-sm text-[#253822]/75">
-                Adicione ou ative itens em &ldquo;Editar site &gt; Categorias&rdquo; para exibi-los aqui.
+              <p className="text-xs sm:text-sm text-[#1C3437]/75">
+                {settings.modalEmptySub ||
+                  'Adicione ou ative itens em "Categorias & Experiências" para exibi-los aqui.'}
               </p>
+              {canEdit && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      openAdminTo('categories', undefined, category);
+                    }}
+                    className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider shadow cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Adicionar imagens e nomes</span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -159,16 +179,16 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                           {item.subtitulo}
                         </p>
                       ) : null}
-                      <h4 className="font-serif text-xl font-bold text-[#32532E]">{item.nome}</h4>
+                      <h4 className="font-serif text-xl font-bold text-[#44757A]">{item.nome}</h4>
                       {item.descricao ? (
-                        <p className="text-xs sm:text-sm text-[#253822]/80 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#1C3437]/80 leading-relaxed">
                           {item.descricao}
                         </p>
                       ) : null}
                     </div>
 
                     {(item.detalhe || (item.preco !== undefined && item.preco !== '')) && (
-                      <div className="pt-2 border-t border-[#DDD4BC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#32532E] font-medium">
+                      <div className="pt-2 border-t border-[#DDD4BC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#44757A] font-medium">
                         {item.detalhe ? (
                           <span className="inline-flex items-center gap-1.5">
                             <Clock size={14} className="text-[#B74C1E]" />
@@ -198,9 +218,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   onClose();
                   onOpenGallery();
                 }}
-                className="text-xs font-bold text-[#32532E] underline hover:text-[#B74C1E] cursor-pointer"
+                className="text-xs font-bold text-[#44757A] underline hover:text-[#B74C1E] cursor-pointer"
               >
-                Abrir galeria completa em tela cheia →
+                {settings.modalGalleryLinkText || 'Abrir galeria completa em tela cheia →'}
               </button>
             </div>
           )}
@@ -212,22 +232,23 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="text-xs sm:text-sm font-semibold text-[#253822]/75 hover:text-[#32532E] px-3 py-2 cursor-pointer"
+              className="text-xs sm:text-sm font-semibold text-[#1C3437]/75 hover:text-[#44757A] px-3 py-2 cursor-pointer"
             >
-              Voltar ao site
+              {settings.modalBackText || 'Voltar ao site'}
             </button>
 
-            {editMode && (
+            {canEdit && (
               <button
                 type="button"
+                data-testid="experience-modal-edit-btn"
                 onClick={() => {
                   onClose();
                   openAdminTo('categories', undefined, category);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#32532E] bg-white border border-[#32532E]/25 hover:bg-[#32532E]/10 px-3 py-1.5 rounded-full cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#44757A] bg-white border border-[#44757A]/25 hover:bg-[#44757A]/10 px-3.5 py-2 rounded-full cursor-pointer transition-colors"
               >
                 <Edit2 size={13} />
-                <span>Editar itens desta categoria</span>
+                <span>Adicionar / Editar imagens e nomes</span>
               </button>
             )}
           </div>
@@ -240,7 +261,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             }}
             className="btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-bold shadow-md cursor-pointer"
           >
-            <span>Planejar com essa experiência</span>
+            <span>{settings.modalPlanCtaText || 'Planejar com essa experiência'}</span>
             <ArrowRight size={16} />
           </button>
         </div>

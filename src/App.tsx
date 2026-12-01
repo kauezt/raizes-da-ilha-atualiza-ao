@@ -19,7 +19,8 @@ export const App: React.FC = () => {
 
   // Synchronize document title and favicon with settings
   useEffect(() => {
-    document.title = `${settings.name} — Turismo, Cultura e Natureza em São Luís`;
+    document.title =
+      settings.pageTitle?.trim() || `${settings.name} — Turismo, Cultura e Natureza na Raposa`;
     if (settings.favicon) {
       let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
       if (!link) {
@@ -29,7 +30,7 @@ export const App: React.FC = () => {
       }
       link.href = settings.favicon;
     }
-  }, [settings.name, settings.favicon]);
+  }, [settings.name, settings.pageTitle, settings.favicon]);
 
   const handleOpenGallery = () => {
     if (activeGallery.length > 0) {
@@ -52,7 +53,7 @@ export const App: React.FC = () => {
       {/* Section 1: Header */}
       <Navbar onOpenGallery={handleOpenGallery} />
 
-      {/* Exact 5-band main layout matching visual reference + interactive questionnaire */}
+      {/* Main layout + interactive booking questionnaire */}
       <main>
         {/* Section 2: Hero */}
         <Hero />
@@ -80,6 +81,7 @@ export const App: React.FC = () => {
         onIncludeInRoute={handleIncludeInRoute}
         onOpenGallery={handleOpenGallery}
       />
+
       <Lightbox />
 
       {/* Discrete Floating Controls */}

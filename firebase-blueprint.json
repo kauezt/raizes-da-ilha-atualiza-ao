@@ -1,0 +1,526 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator identity document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified Google account email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Fixed admin role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated per user UID and admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["visitor", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "SiteContentDocument": {
+      "title": "SiteContentDocument",
+      "description": "Public CMS settings document holding editorial copy, links, and questionnaire labels.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["settings"],
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Serialized SiteSettings map validated for bounded size."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "settings", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ExperienceCategory": {
+      "title": "ExperienceCategory",
+      "description": "Top-level tourism experience category (Roteiros, Gastronomia, Cultura, Natureza).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["roteiros", "gastronomia", "cultura", "natureza"],
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shortDesc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "modalTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "modalSubtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "ordem": {
+          "type": "number"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "shortDesc", "modalSubtitle", "ordem", "published", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ExperienceItem": {
+      "title": "ExperienceItem",
+      "description": "Item belonging to one of the four experience categories.",
+      "type": "object",
+      "properties": {
+        "_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": ["roteiros", "gastronomia", "cultura", "natureza"]
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "subtitulo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "descricao": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "detalhe": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "preco": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "fotos": {
+          "type": "array",
+          "description": "Bounded list of up to 12 photo URLs or compressed data URIs."
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "ordem": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["_id", "categoryId", "nome", "descricao", "fotos", "ativo", "ordem", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Generic catalog item for packages, tours, stays, dishes, gallery, or testimonials.",
+      "type": "object",
+      "properties": {
+        "_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collection": {
+          "type": "string",
+          "enum": ["packages", "tours", "stays", "dishes", "gallery", "tests"]
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured item fields (nome, desc, fotos, etc.)."
+        },
+        "ativo": {
+          "type": "boolean"
+        },
+        "ordem": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["_id", "collection", "payload", "ativo", "ordem", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "QuoteRequest": {
+      "title": "QuoteRequest",
+      "description": "Visitor booking/quote request submitted from the questionnaire (PII restricted to owner/admin).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clientPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "services": {
+          "type": "array"
+        },
+        "adults": {
+          "type": "number"
+        },
+        "children": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "contacted", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "clientName", "services", "adults", "children", "status", "createdAt", "updatedAt"]
+    },
+    "DigitalMenu": {
+      "title": "DigitalMenu",
+      "description": "Customizable restaurant digital menu with theme colors, logo, categories, and food items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "restaurantId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "logo": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "theme": {
+          "type": "object",
+          "description": "Visual identity colors (primaryColor, secondaryColor, buttonColor, highlightColor, textColor)."
+        },
+        "categories": {
+          "type": "array",
+          "description": "Ordered list of digital menu categories."
+        },
+        "items": {
+          "type": "array",
+          "description": "List of food and drink items belonging to this digital menu."
+        },
+        "menuImages": {
+          "type": "array",
+          "description": "Gallery of menu photos and showcase images uploaded by the restaurant."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "active", "isDefault", "theme", "categories", "items", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "RestaurantProfile": {
+      "title": "RestaurantProfile",
+      "description": "Independent restaurant profile with opening hours, branding, delivery rules, and public visibility.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "logo": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "logoCrop": {
+          "type": "object"
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "coverCrop": {
+          "type": "object"
+        },
+        "coverIsIllustrative": {
+          "type": "boolean"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "openingHoursText": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "schedule": {
+          "type": "array"
+        },
+        "forceStatus": {
+          "type": "string",
+          "enum": ["auto", "open", "closed"]
+        },
+        "specialNotices": {
+          "type": "array"
+        },
+        "pricingDisclaimer": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "deliveryConfig": {
+          "type": "object"
+        },
+        "defaultMenuId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "slug", "name", "active", "isDefault", "schedule", "forceStatus", "deliveryConfig", "defaultMenuId", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin registry keyed by Firebase UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user account profiles with PII isolated to owner and admin."
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContentDocument" },
+      "description": "Public website settings and questionnaire copy (only admin-writable)."
+    },
+    "/experience_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExperienceCategory" },
+      "description": "Four main tourism categories (Roteiros, Gastronomia, Cultura, Natureza)."
+    },
+    "/experience_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ExperienceItem" },
+      "description": "Individual experiences under each category."
+    },
+    "/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "CMS catalog items for packages, tours, stays, dishes, gallery, and testimonials."
+    },
+    "/quote_requests/{quoteId}": {
+      "schema": { "$ref": "#/entities/QuoteRequest" },
+      "description": "Saved user quote requests containing PII, accessible strictly by quote owner or admin."
+    },
+    "/digital_menus/{menuId}": {
+      "schema": { "$ref": "#/entities/DigitalMenu" },
+      "description": "Customizable digital restaurant menus with admin-only writes and public reads when active."
+    },
+    "/restaurants/{restaurantId}": {
+      "schema": { "$ref": "#/entities/RestaurantProfile" },
+      "description": "Public restaurant profiles and configurations with admin-only writes and public reads when active."
+    }
+  }
+}

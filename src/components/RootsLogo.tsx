@@ -37,8 +37,8 @@ export const RootsLogo: React.FC<RootsLogoProps> = ({
     ? 'text-xl sm:text-2xl'
     : 'text-lg sm:text-xl';
 
-  const textColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#32532E]';
-  const iconColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#32532E]';
+  const textColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#44757A]';
+  const iconColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#44757A]';
   const waveStroke = tone === 'light' ? '#DE952F' : '#B74C1E';
 
   const renderBrandName = () => {
