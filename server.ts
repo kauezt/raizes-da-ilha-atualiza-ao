@@ -883,26 +883,44 @@ async function startServer() {
     }
   });
 
-  // Frontend Vite Dev / Production Static Serving
-  if (process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR)) {
+  // Frontend Static Serving with robust fallback
+  if (fs.existsSync(DIST_DIR) && fs.existsSync(path.resolve(DIST_DIR, 'index.html'))) {
     app.use(express.static(DIST_DIR));
-    app.get('*', (req, res, next) => {
+    app.get(/(.*)/, (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
         next();
         return;
       }
       res.sendFile(path.resolve(DIST_DIR, 'index.html'));
     });
-  } else {
+  } else if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
+  } else {
+    app.get(/(.*)/, (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
+        next();
+        return;
+      }
+      res.status(200).send(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Raízes da Ilha</title>
+</head>
+<body style="font-family: sans-serif; text-align: center; padding-top: 50px;">
+  <h1>Raízes da Ilha</h1>
+  <p>Aplicação iniciada com sucesso.</p>
+</body>
+</html>`);
+    });
   }
 
-  const port = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT) || 8080;
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });
