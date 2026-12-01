@@ -1,7 +1,7 @@
 import React from 'react';
 import { RootsLogo } from './RootsLogo';
 import { useApp } from '../context/AppContext';
-import { ThumbsUp, Video, Play, Mail, Phone } from 'lucide-react';
+import { ThumbsUp, Video, Play, Mail, Phone, Lock } from 'lucide-react';
 import { InstagramIcon } from './InstagramIcon';
 
 interface FooterProps {
@@ -9,7 +9,7 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
-  const { settings, getWhatsAppUrl } = useApp();
+  const { settings, getWhatsAppUrl, openAdminTo } = useApp();
   const currentYear = new Date().getFullYear();
 
   return (
@@ -142,6 +142,16 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
               <span>{settings.footerWhatsappLabel || 'Atendimento WhatsApp'}</span>
             </a>
           </div>
+
+          <button
+            type="button"
+            data-testid="footer-admin-button"
+            onClick={() => openAdminTo('settings')}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-[#DE952F] hover:text-[#172B2D] text-[#F6F2E4]/90 text-xs font-medium transition-colors cursor-pointer"
+          >
+            <Lock size={12} />
+            <span>Área do Proprietário</span>
+          </button>
         </div>
       </div>
     </footer>

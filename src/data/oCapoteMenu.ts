@@ -154,7 +154,7 @@ export const O_CAPOTE_RESTAURANT: RestaurantProfile = {
       ready: 'Seu pedido está pronto para entrega ou retirada!',
     },
   },
-  adminEmails: ['kauezt1@gmail.com'],
+  adminEmails: [],
   defaultMenuId: O_CAPOTE_MENU_ID,
   active: true,
   isDefault: true,

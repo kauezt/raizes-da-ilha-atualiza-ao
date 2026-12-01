@@ -37,7 +37,7 @@ export const AdminQuestionnaireTab: React.FC<AdminQuestionnaireTabProps> = ({
   showStatus,
   onCloseAdmin,
 }) => {
-  const { settings, tours, stays, dishes, updateSettings, saveError } = useApp();
+  const { settings, tours, stays, dishes, updateSettings, getLastSaveError } = useApp();
 
   const [formData, setFormData] = useState<SiteSettings>({ ...settings });
   const [hasUnsaved, setHasUnsaved] = useState(false);
@@ -59,8 +59,9 @@ export const AdminQuestionnaireTab: React.FC<AdminQuestionnaireTabProps> = ({
     setProcessingCount((c) => c + 1);
     try {
       const compressed = await compressImageFile(file, {
-        maxDimension: 1400,
-        quality: 0.82,
+        maxDimension: 1200,
+        quality: 0.78,
+        maxDataUrlLength: 150000,
       });
       updateField(key, compressed);
       showStatus('success', 'Imagem carregada! Clique em "Salvar Alterações" para gravar.');
@@ -86,7 +87,7 @@ export const AdminQuestionnaireTab: React.FC<AdminQuestionnaireTabProps> = ({
           onCloseAdmin();
         }
       } else {
-        showStatus('error', saveError || 'Não foi possível salvar as alterações.');
+        showStatus('error', getLastSaveError() || 'Não foi possível salvar as alterações.');
       }
     } finally {
       setIsSaving(false);

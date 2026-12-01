@@ -118,15 +118,26 @@ export async function saveAppData(data: AppData): Promise<SaveResult> {
     console.error('IndexedDB save failed:', err);
   }
 
+  let lsSaved = false;
   try {
     const serialized = JSON.stringify(data);
     if (serialized.length <= MAX_LOCALSTORAGE_CHARS) {
       localStorage.setItem(LEGACY_STORAGE_KEY_V2, serialized);
+      lsSaved = true;
     } else if (idbSaved) {
       // Mark localStorage so stale small snapshot does not shadow newer IndexedDB data
       localStorage.setItem(LEGACY_STORAGE_KEY_V2, IDB_MARKER);
+      lsSaved = true;
     }
-    return { ok: true };
+    if (idbSaved || lsSaved) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error:
+        idbError ||
+        'Espaço de armazenamento local indisponível ou limite de tamanho excedido para salvar offline.',
+    };
   } catch (err) {
     if (idbSaved) {
       try {

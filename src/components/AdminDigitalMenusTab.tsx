@@ -200,7 +200,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
     createRestaurantProfile,
     firebaseUser,
     isCloudAdmin,
-    saveError,
+    getLastSaveError,
   } = useApp();
 
   const [subTab, setSubTab] = useState<AdminRestaurantSubTab>('menu');
@@ -217,7 +217,6 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
   const [newRestName, setNewRestName] = useState<string>('');
   const [newRestAddress, setNewRestAddress] = useState<string>('');
   const [newRestPhone, setNewRestPhone] = useState<string>('');
-  const [newRestAdminEmails, setNewRestAdminEmails] = useState<string>('');
 
   // Menus filtered for selected restaurant
   const menusForRestaurant = useMemo(() => {
@@ -314,27 +313,21 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
     }
     setIsSaving(true);
     try {
-      const emails = newRestAdminEmails
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean);
       const created = await createRestaurantProfile({
         name: newRestName.trim(),
         address: newRestAddress.trim(),
         phone: newRestPhone.trim(),
         whatsapp: newRestPhone.replace(/\D/g, ''),
-        adminEmails: emails.length > 0 ? emails : undefined,
       });
       if (created) {
         setShowNewRestaurantModal(false);
         setNewRestName('');
         setNewRestAddress('');
         setNewRestPhone('');
-        setNewRestAdminEmails('');
         selectRestaurant(created);
         showStatus('success', `Estabelecimento "${created.name}" criado!`);
       } else {
-        showStatus('error', saveError || 'Não foi possível criar o estabelecimento.');
+        showStatus('error', getLastSaveError() || 'Não foi possível criar o estabelecimento.');
       }
     } finally {
       setIsSaving(false);
@@ -355,7 +348,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         showStatus('success', `Perfil de "${draftRestaurant.name}" salvo!`);
         if (andClose) onCloseAdmin();
       } else {
-        showStatus('error', saveError || 'Não foi possível salvar os dados do restaurante.');
+        showStatus('error', getLastSaveError() || 'Não foi possível salvar os dados do restaurante.');
       }
     } finally {
       setIsSaving(false);
@@ -396,7 +389,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         selectMenu(fresh);
         showStatus('success', `Cardápio "${fresh.name}" criado!`);
       } else {
-        showStatus('error', saveError || 'Não foi possível criar o novo cardápio.');
+        showStatus('error', getLastSaveError() || 'Não foi possível criar o novo cardápio.');
       }
     } finally {
       setIsSaving(false);
@@ -411,7 +404,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         selectMenu(copy);
         showStatus('success', `Cardápio duplicado como "${copy.name}".`);
       } else {
-        showStatus('error', saveError || 'Erro ao duplicar o cardápio.');
+        showStatus('error', getLastSaveError() || 'Erro ao duplicar o cardápio.');
       }
     } finally {
       setIsSaving(false);
@@ -437,7 +430,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         showStatus('success', `Cardápio "${draftMenu.name}" salvo com sucesso!`);
         if (andClose) onCloseAdmin();
       } else {
-        showStatus('error', saveError || 'Erro ao salvar alterações do cardápio.');
+        showStatus('error', getLastSaveError() || 'Erro ao salvar alterações do cardápio.');
       }
     } finally {
       setIsSaving(false);
@@ -510,7 +503,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         );
       } else {
         setHasUnsaved(true);
-        showStatus('error', saveError || 'Imagem enviada; clique em "Salvar Cardápio" para publicar.');
+        showStatus('error', getLastSaveError() || 'Imagem enviada; clique em "Salvar Cardápio" para publicar.');
       }
     } catch (err) {
       showStatus('error', err instanceof Error ? err.message : 'Erro ao enviar imagens do cardápio.');
@@ -556,6 +549,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
       showStatus('success', 'Imagem removida do espaço do cardápio.');
     } else {
       setHasUnsaved(true);
+      showStatus('error', getLastSaveError() || 'Não foi possível salvar a remoção da imagem.');
     }
   };
 
@@ -665,7 +659,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         setHasUnsaved(true);
         showStatus(
           'error',
-          saveError || 'Produto atualizado localmente; clique em "Salvar Cardápio".'
+          getLastSaveError() || 'Produto atualizado localmente; clique em "Salvar Cardápio".'
         );
       }
     } finally {
@@ -693,6 +687,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
       showStatus('success', `Produto "${item.name}" duplicado.`);
     } else {
       setHasUnsaved(true);
+      showStatus('error', getLastSaveError() || 'Erro ao salvar a duplicação do produto.');
     }
   };
 
@@ -713,6 +708,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
       showStatus('success', `Produto "${item.name}" removido do cardápio.`);
     } else {
       setHasUnsaved(true);
+      showStatus('error', getLastSaveError() || 'Erro ao salvar a remoção do produto.');
     }
   };
 
@@ -731,6 +727,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
       setHasUnsaved(false);
     } else {
       setHasUnsaved(true);
+      showStatus('error', getLastSaveError() || 'Erro ao atualizar disponibilidade do produto.');
     }
   };
 
@@ -777,7 +774,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
         showStatus('success', 'Todos os produtos foram removidos do cardápio.');
       } else {
         setHasUnsaved(true);
-        showStatus('error', saveError || 'Clique em "Salvar Cardápio" para confirmar a limpeza.');
+        showStatus('error', getLastSaveError() || 'Clique em "Salvar Cardápio" para confirmar a limpeza.');
       }
     } finally {
       setIsSaving(false);
@@ -867,14 +864,7 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
               placeholder="Endereço completo"
               value={newRestAddress}
               onChange={(e) => setNewRestAddress(e.target.value)}
-              className="bg-white border border-[var(--line)] rounded-xl px-3 py-2 text-xs sm:text-sm"
-            />
-            <input
-              type="text"
-              placeholder="E-mails dos administradores (separados por vírgula)"
-              value={newRestAdminEmails}
-              onChange={(e) => setNewRestAdminEmails(e.target.value)}
-              className="bg-white border border-[var(--line)] rounded-xl px-3 py-2 text-xs sm:text-sm"
+              className="md:col-span-2 bg-white border border-[var(--line)] rounded-xl px-3 py-2 text-xs sm:text-sm"
             />
             <div className="md:col-span-2 flex justify-end">
               <button
@@ -1465,28 +1455,6 @@ export const AdminDigitalMenusTab: React.FC<AdminDigitalMenusTabProps> = ({
               </div>
             </div>
 
-            {isCloudAdmin && (
-              <div className="md:col-span-2 space-y-1">
-                <label className="block text-xs font-semibold uppercase text-[var(--gm)]">
-                  E-mails de Administradores deste Restaurante (separados por vírgula)
-                </label>
-                <input
-                  type="text"
-                  value={(draftRestaurant.adminEmails || []).join(', ')}
-                  onChange={(e) => {
-                    setDraftRestaurant({
-                      ...draftRestaurant,
-                      adminEmails: e.target.value
-                        .split(',')
-                        .map((s) => s.trim().toLowerCase())
-                        .filter(Boolean),
-                    });
-                    setHasProfileUnsaved(true);
-                  }}
-                  className="w-full bg-[var(--off)] border border-[var(--line)] rounded-xl px-3.5 py-2 text-xs"
-                />
-              </div>
-            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-2 border-t border-[var(--line)]">

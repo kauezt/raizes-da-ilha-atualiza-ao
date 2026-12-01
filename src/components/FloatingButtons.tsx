@@ -23,7 +23,3 @@ export const FloatingWhatsApp: React.FC = () => {
     </a>
   );
 };
-
-export const FloatingAdminButton: React.FC = () => {
-  return null;
-};

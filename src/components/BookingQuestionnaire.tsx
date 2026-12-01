@@ -961,6 +961,7 @@ export const BookingQuestionnaire: React.FC<BookingQuestionnaireProps> = ({
                   src={settings.planCardImage || settings.heroImage}
                   alt=""
                   aria-hidden="true"
+                  referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover opacity-15 mix-blend-luminosity"
                 />
               )}

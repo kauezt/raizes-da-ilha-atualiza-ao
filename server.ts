@@ -55,15 +55,8 @@ const adminApp = firebaseProjectId
     : initializeApp({ projectId: firebaseProjectId })
   : null;
 
-const ALLOWED_ADMIN_EMAILS = new Set(
-  [
-    'kauezt1@gmail.com',
-    ...(process.env.ADMIN_EMAILS || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
-  ].map((email) => email.toLowerCase())
-);
+const OWNER_ADMIN_EMAIL = 'kauezt1@gmail.com';
+const ALLOWED_ADMIN_EMAILS = new Set([OWNER_ADMIN_EMAIL]);
 
 interface AuthenticatedRequest extends Request {
   adminUser?: {
@@ -122,32 +115,11 @@ async function requireAnyRestaurantAdmin(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const user = await verifyFirebaseUserToken(req, res);
-  if (!user) return;
-
-  if (ALLOWED_ADMIN_EMAILS.has(user.email)) {
-    req.adminUser = user;
-    next();
-    return;
-  }
-
-  const store = restaurantRepo.read();
-  const managesAny = store.restaurants.some((r) =>
-    r.adminEmails.some((e) => e.toLowerCase() === user.email)
-  );
-  if (!managesAny) {
-    res.status(403).json({ error: 'Acesso restrito a administradores autorizados do estabelecimento.' });
-    return;
-  }
-  req.adminUser = user;
-  next();
+  await requireAdmin(req, res, next);
 }
 
-function canManageRestaurant(email: string, restaurant?: RestaurantProfile): boolean {
-  const normalized = email.toLowerCase();
-  if (ALLOWED_ADMIN_EMAILS.has(normalized)) return true;
-  if (!restaurant) return false;
-  return restaurant.adminEmails.some((e) => e.toLowerCase() === normalized);
+function canManageRestaurant(email: string, _restaurant?: RestaurantProfile): boolean {
+  return ALLOWED_ADMIN_EMAILS.has(email.toLowerCase());
 }
 
 function detectImageTypeFromMagicBytes(buf: Buffer): { ext: 'jpg' | 'png' | 'webp'; mime: string } | null {
@@ -240,13 +212,34 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
 
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+    const reqPath = req.path.toLowerCase();
+    if (
+      reqPath.startsWith('/data/') ||
+      reqPath.startsWith('/.git') ||
+      reqPath.startsWith('/.env') ||
+      reqPath === '/firestore.rules' ||
+      reqPath === '/firebase-blueprint.json' ||
+      reqPath === '/server.ts' ||
+      reqPath === '/serverrestaurantstore.ts'
+    ) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '8mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
 
-  // Serve uploaded images safely
+  // Serve uploaded images safely (checks data/uploads, dist/uploads, and public/uploads)
   app.get('/uploads/:filename', (req, res) => {
     const filename = path.basename(String(req.params.filename || ''));
     if (!SAFE_UPLOAD_NAME_REGEX.test(filename)) {
@@ -254,13 +247,22 @@ async function startServer() {
       return;
     }
 
-    const resolved = path.resolve(UPLOADS_DIR, filename);
-    if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
-      res.status(403).json({ error: 'Caminho proibido.' });
-      return;
+    const candidateDirs = [
+      UPLOADS_DIR,
+      path.resolve(DIST_DIR, 'uploads'),
+      path.resolve(ROOT_DIR, 'public', 'uploads'),
+    ];
+
+    let resolved: string | null = null;
+    for (const dir of candidateDirs) {
+      const candidate = path.resolve(dir, filename);
+      if (candidate.startsWith(dir + path.sep) && fs.existsSync(candidate)) {
+        resolved = candidate;
+        break;
+      }
     }
 
-    if (!fs.existsSync(resolved)) {
+    if (!resolved) {
       res.status(404).json({ error: 'Imagem não encontrada.' });
       return;
     }
@@ -886,7 +888,7 @@ async function startServer() {
   // Frontend Static Serving with robust fallback
   if (fs.existsSync(DIST_DIR) && fs.existsSync(path.resolve(DIST_DIR, 'index.html'))) {
     app.use(express.static(DIST_DIR));
-    app.get(/(.*)/, (req, res, next) => {
+    app.use((req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
         next();
         return;
@@ -901,7 +903,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.get(/(.*)/, (req, res, next) => {
+    app.use((req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
         next();
         return;

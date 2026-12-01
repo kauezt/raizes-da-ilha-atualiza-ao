@@ -10,7 +10,7 @@ import {
   getExperienceCategoryConfig,
 } from '../utils/experienceCategories';
 import { compressImageFile } from '../utils/imageUtils';
-import { deleteUploadedImageByUrl, uploadAdminImageFile } from '../utils/serverApi';
+import { deleteUploadedImageByUrl } from '../utils/serverApi';
 import {
   Camera,
   Utensils,
@@ -84,7 +84,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
     toggleExperienceItemActive,
     reorderExperienceItem,
     firebaseUser,
-    saveError,
+    getLastSaveError,
   } = useApp();
 
   const [selectedCategory, setSelectedCategory] = useState<ExperienceCategoryId>(
@@ -139,7 +139,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
         showStatus('success', `Categoria "${catForm.title.trim()}" salva permanentemente!`);
         if (andClose) onCloseAdmin();
       } else {
-        showStatus('error', saveError || 'Não foi possível salvar a categoria.');
+        showStatus('error', getLastSaveError() || 'Não foi possível salvar a categoria.');
       }
     } finally {
       setIsSaving(false);
@@ -186,21 +186,10 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
     try {
       const uploadedUrls: string[] = [];
       for (const file of fileArray) {
-        if (firebaseUser) {
-          try {
-            const uploaded = await uploadAdminImageFile(file, firebaseUser, {
-              maxDimension: 1600,
-              preserveTransparency: false,
-            });
-            uploadedUrls.push(uploaded.url);
-            continue;
-          } catch {
-            // Fall through to local compressed DataURL if offline or endpoint unavailable
-          }
-        }
         const compressed = await compressImageFile(file, {
-          maxDimension: 1400,
-          quality: 0.8,
+          maxDimension: 1200,
+          quality: 0.78,
+          maxDataUrlLength: 160000,
         });
         uploadedUrls.push(compressed);
       }
@@ -314,7 +303,7 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
         showStatus('success', `"${dataToSave.nome}" salvo permanentemente em ${currentCatConfig.title}!`);
         if (andCloseAdmin) onCloseAdmin();
       } else {
-        showStatus('error', saveError || 'Erro ao salvar item.');
+        showStatus('error', getLastSaveError() || 'Erro ao salvar item.');
       }
     } finally {
       setIsSaving(false);
@@ -957,7 +946,11 @@ export const AdminCategoriesTab: React.FC<AdminCategoriesTabProps> = ({
                             onClick={async () => {
                               const ok = await deleteExperienceItem(item._id);
                               setConfirmDeleteId(null);
-                              if (ok) showStatus('success', 'Item excluído!');
+                              if (ok) {
+                                showStatus('success', 'Item excluído!');
+                              } else {
+                                showStatus('error', getLastSaveError() || 'Não foi possível excluir o item.');
+                              }
                             }}
                             className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 cursor-pointer"
                           >

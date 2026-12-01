@@ -99,6 +99,7 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = ({
         alt={`${alt} - Foto ${currentIndex + 1}`}
         className="w-full h-full object-cover transition-all duration-500 ease-out"
         loading="lazy"
+        referrerPolicy="no-referrer"
       />
 
       {/* Optional Badge */}

@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { Camera, Utensils, Landmark, MapPin } from 'lucide-react';
 import { ExperienceCategory } from './ExperienceModal';
+import { SectionEditBadge } from './SectionEditBadge';
 import {
   getCategoryItems,
   getExperienceCategoryConfig,
@@ -86,7 +87,9 @@ export const HighlightsSection: React.FC<HighlightsSectionProps> = ({ onSelectCa
       className="py-12 sm:py-16 bg-[#F6F2E4] text-[#1C3437] border-t border-[#44757A]/15 relative"
     >
       <div className="max-w-[1180px] mx-auto px-5 sm:px-6 relative z-10">
-
+        <div className="flex justify-end mb-2">
+          <SectionEditBadge tab="categories" label="Editar Categorias & Experiências" />
+        </div>
 
         {/* Heading Area */}
         <div className="max-w-2xl space-y-3 mb-7 sm:mb-9">

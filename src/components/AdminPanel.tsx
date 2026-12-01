@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp, CollectionName } from '../context/AppContext';
 import { SiteSettings } from '../types';
+import { isVerifiedBootstrappedAdmin } from '../lib/firestoreSync';
 import { compressImageFile } from '../utils/imageUtils';
 import { AdminCategoriesTab } from './AdminCategoriesTab';
 import { AdminQuestionnaireTab } from './AdminQuestionnaireTab';
@@ -536,7 +537,7 @@ export const AdminPanel: React.FC = () => {
     exportBackupData,
     importBackupData,
     saveStatus,
-    saveError,
+    getLastSaveError,
     lastSavedAt,
     firebaseUser,
     isCloudAdmin,
@@ -638,7 +639,7 @@ export const AdminPanel: React.FC = () => {
 
   if (!isAdminOpen) return null;
 
-  if (!firebaseUser || (!isCloudAdmin && !isRestaurantAdmin)) {
+  if (!firebaseUser || !isCloudAdmin || !isVerifiedBootstrappedAdmin(firebaseUser)) {
     return (
       <div
         data-testid="admin-auth-gate"
@@ -654,12 +655,12 @@ export const AdminPanel: React.FC = () => {
 
           <div className="space-y-2">
             <h2 className="font-serif text-2xl font-bold text-[#1D373A]">
-              Painel Administrativo Restrito
+              Área do Proprietário
             </h2>
             <p className="text-xs sm:text-sm text-[var(--ink)]/75 leading-relaxed">
               {firebaseUser
-                ? `A conta conectada (${firebaseUser.email || 'usuário'}) não possui permissão de administrador para editar o site, administrar cardápios ou visualizar chegadas de hóspedes.`
-                : 'Faça login com a conta Google autorizada do proprietário para editar o cardápio digital, preços, fotografias e consultar chegadas.'}
+                ? 'Esta conta não possui permissão para acessar a Área do Proprietário.'
+                : 'Acesso exclusivo. Faça login com a conta Google autorizada do proprietário.'}
             </p>
           </div>
 
@@ -684,15 +685,15 @@ export const AdminPanel: React.FC = () => {
                 onClick={async () => {
                   const user = await signInWithGoogle();
                   if (user) {
-                    showStatus('success', `Conectado como ${user.email || 'usuário Google'}.`);
+                    showStatus('success', 'Acesso autorizado.');
                   } else {
-                    showStatus('error', 'Não foi possível concluir o login com Google.');
+                    showStatus('error', getLastSaveError() || 'Acesso negado: conta não autorizada.');
                   }
                 }}
                 className="w-full bg-[#44757A] hover:bg-[#31575B] text-[#F6F2E4] font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3.5 rounded-full inline-flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
               >
                 <LogIn size={16} />
-                <span>Entrar com Google (Administrador)</span>
+                <span>Entrar com Google</span>
               </button>
             ) : (
               <button
@@ -756,7 +757,7 @@ export const AdminPanel: React.FC = () => {
           setIsAdminOpen(false);
         }
       } else {
-        showStatus('error', saveError || 'Erro ao salvar as alterações no navegador.');
+        showStatus('error', getLastSaveError() || 'Erro ao salvar as alterações.');
       }
     } finally {
       setIsSavingAction(false);
@@ -811,7 +812,7 @@ export const AdminPanel: React.FC = () => {
           setIsAdminOpen(false);
         }
       } else {
-        showStatus('error', saveError || 'Erro ao salvar o item. Tente reduzir o tamanho das imagens.');
+        showStatus('error', getLastSaveError() || 'Erro ao salvar o item. Tente reduzir o tamanho das imagens.');
       }
     } finally {
       setIsSavingAction(false);
@@ -823,9 +824,10 @@ export const AdminPanel: React.FC = () => {
     try {
       const isLogoOrFavicon = key === 'logo' || key === 'favicon';
       const compressed = await compressImageFile(file, {
-        maxDimension: isLogoOrFavicon ? 512 : 1600,
-        quality: 0.82,
+        maxDimension: isLogoOrFavicon ? 512 : 1280,
+        quality: 0.78,
         preserveTransparency: isLogoOrFavicon,
+        maxDataUrlLength: isLogoOrFavicon ? 90000 : isSettings ? 150000 : 180000,
       });
 
       if (isSettings) {
@@ -853,7 +855,7 @@ export const AdminPanel: React.FC = () => {
     try {
       const compressedList = await Promise.all(
         fileArray.map((file) =>
-          compressImageFile(file, { maxDimension: 1400, quality: 0.82 })
+          compressImageFile(file, { maxDimension: 1200, quality: 0.78, maxDataUrlLength: 160000 })
         )
       );
 
@@ -957,8 +959,9 @@ export const AdminPanel: React.FC = () => {
       const compressedItems = await Promise.all(
         fileArray.map(async (file, index) => {
           const foto = await compressImageFile(file, {
-            maxDimension: 1600,
-            quality: 0.82,
+            maxDimension: 1400,
+            quality: 0.8,
+            maxDataUrlLength: 220000,
           });
           return {
             foto,
@@ -982,7 +985,7 @@ export const AdminPanel: React.FC = () => {
           `${fileArray.length} foto(s) enviada(s) e salva(s) na galeria!`
         );
       } else {
-        showStatus('error', saveError || 'Algumas fotos não puderam ser salvas.');
+        showStatus('error', getLastSaveError() || 'Algumas fotos não puderam ser salvas.');
       }
     } catch {
       showStatus('error', 'Erro ao enviar fotos para a galeria.');
@@ -1019,7 +1022,7 @@ export const AdminPanel: React.FC = () => {
         setHasSettingsUnsaved(false);
         showStatus('success', 'Conteúdo restaurado para o padrão e salvo!');
       } else {
-        showStatus('error', saveError || 'Erro ao restaurar padrões.');
+        showStatus('error', getLastSaveError() || 'Erro ao restaurar padrões.');
       }
     } finally {
       setIsSavingAction(false);
@@ -1038,6 +1041,8 @@ export const AdminPanel: React.FC = () => {
     'Seção Sobre',
     'Seção Experiências',
     'Modal & Galeria',
+    'Títulos de Seções',
+    'Instagram & Redes',
     'Contatos & Redes Sociais',
     'Rodapé',
   ];
@@ -1104,23 +1109,31 @@ export const AdminPanel: React.FC = () => {
                 <button
                   type="button"
                   data-testid="admin-cloud-sync"
-                  disabled={isCloudSyncing}
+                  disabled={isCloudSyncing || isBusy}
                   onClick={async () => {
+                    if (hasSettingsUnsaved) {
+                      const savedSettings = await updateSettings(settingsFormData);
+                      if (!savedSettings) {
+                        showStatus('error', getLastSaveError() || 'Erro ao salvar as configurações antes de sincronizar.');
+                        return;
+                      }
+                      setHasSettingsUnsaved(false);
+                    }
                     const ok = await syncAllToCloud();
                     if (ok) {
-                      showStatus('success', 'Site publicado e sincronizado na nuvem!');
+                      showStatus('success', 'Todo o site foi salvo e sincronizado na nuvem!');
                     } else {
-                      showStatus('error', 'Não foi possível publicar as alterações na nuvem.');
+                      showStatus('error', getLastSaveError() || 'Não foi possível salvar todo o site na nuvem.');
                     }
                   }}
-                  className="bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-400/40 text-xs font-semibold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                  className="bg-[#DE952F] hover:bg-[#eb9d1f] text-[#172B2D] border border-[#F6F2E4]/30 text-xs font-bold px-4 py-2 rounded-full inline-flex items-center gap-1.5 shadow-md transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  {isCloudSyncing ? (
+                  {isCloudSyncing || isSavingAction ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
                     <CloudUpload size={14} />
                   )}
-                  <span>{isCloudSyncing ? 'Publicando...' : 'Publicar na nuvem'}</span>
+                  <span>{isCloudSyncing ? 'Salvando tudo...' : 'Salvar Tudo do Site'}</span>
                 </button>
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs bg-amber-500/20 text-amber-200 px-3 py-1 rounded-full border border-amber-400/40">
@@ -1523,6 +1536,42 @@ export const AdminPanel: React.FC = () => {
               }}
               className="space-y-6"
             >
+              {/* Top Quick Save Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--off)] border border-[var(--line)]">
+                <div className="text-xs">
+                  {hasSettingsUnsaved ? (
+                    <span className="text-amber-700 bg-amber-100 px-3 py-1 rounded-full font-semibold">
+                      Você tem alterações não salvas
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full font-semibold inline-flex items-center gap-1">
+                      <Check size={13} /> Tudo salvo
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="submit"
+                    disabled={isBusy}
+                    data-testid="settings-top-save-btn"
+                    className="btn-primary inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold text-xs uppercase tracking-wider shadow-sm disabled:opacity-60 cursor-pointer"
+                  >
+                    {isBusy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                    <span>{isSavingAction ? 'Salvando...' : 'Salvar Alterações'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleSaveSettings(true)}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full font-semibold text-xs uppercase tracking-wider bg-[var(--g)] hover:bg-[var(--gd)] text-white shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <Check size={15} />
+                    <span>Salvar e Ver no Site</span>
+                  </button>
+                </div>
+              </div>
               {/* Quick Card: WhatsApp do Questionário & Encaminhamento Automático */}
               {(settingsCategoryFilter === 'Todos' ||
                 settingsCategoryFilter === 'Contatos & Redes Sociais') && (
