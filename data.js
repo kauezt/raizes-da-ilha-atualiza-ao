@@ -90,30 +90,30 @@ window.SITE = {
     {
       id: 'roteiros', titulo: 'Roteiros Turísticos', sub: 'Passeios imperdíveis', icone: 'camera', cor: 'cream',
       itens: [
-        { nome: 'Passeios de barco', texto: 'Navegação pelos igarapés, manguezais e bancos de areia da Raposa, com marinheiro local.', foto: 'img/por-do-sol.jpg' },
+        { nome: 'Passeios de barco', texto: 'Navegação pelos igarapés, manguezais e bancos de areia da Raposa, com marinheiro local.', foto: 'img/passeio-barco.jpg' },
       ],
     },
     {
       id: 'gastronomia', titulo: 'Gastronomia', sub: 'Sabores da nossa terra', icone: 'talheres', cor: 'rust',
       itens: [
-        { nome: 'Sururu', texto: 'O marisco símbolo do Maranhão, preparado no capricho com temperos da região.', foto: '' },
-        { nome: 'Peixes', texto: 'Peixe fresco do dia, grelhado ou frito, com arroz, pirão, farofa e vinagrete.', foto: 'img/o-capote.jpg' },
+        { nome: 'Sururu', texto: 'O marisco símbolo do Maranhão, preparado no capricho com temperos da região.', foto: 'img/sururu.jpg' },
+        { nome: 'Peixes', texto: 'Peixe fresco do dia, grelhado ou frito, com arroz, pirão, farofa e vinagrete.', foto: 'img/moqueca.jpg' },
       ],
     },
     {
       id: 'cultura', titulo: 'Cultura', sub: 'Nossa história viva', icone: 'templo', cor: 'gold',
       itens: [
-        { nome: 'Rendas de bilro', texto: 'A arte das rendeiras da Raposa, passada de geração em geração.', foto: 'img/sobre.jpg' },
+        { nome: 'Rendas de bilro', texto: 'A arte das rendeiras da Raposa, passada de geração em geração.', foto: 'img/rendas-de-bilro.jpg' },
       ],
     },
     {
       id: 'natureza', titulo: 'Natureza', sub: 'Belezas naturais únicas', icone: 'pin', cor: 'teal',
       itens: [
-        { nome: 'Guará', texto: 'A revoada dos guarás-vermelhos colorindo o mangue no fim da tarde.', foto: '' },
-        { nome: 'Manguezal', texto: 'Labirintos de raízes, igarapés e uma das maiores riquezas ecológicas do litoral.', foto: '' },
-        { nome: 'Garça', texto: 'Garças-brancas pousadas nas margens, bem pertinho do barco.', foto: '' },
-        { nome: 'Macaco do mangue', texto: 'O macaco-prego que vive entre as árvores do manguezal.', foto: '' },
-        { nome: 'Dunas', texto: 'Dunas e bancos de areia que surgem com a maré baixa.', foto: '' },
+        { nome: 'Guará', texto: 'A revoada dos guarás-vermelhos colorindo o mangue no fim da tarde.', foto: 'img/guara.jpg' },
+        { nome: 'Manguezal', texto: 'Labirintos de raízes, igarapés e uma das maiores riquezas ecológicas do litoral.', foto: 'img/manguezal.jpg' },
+        { nome: 'Garça', texto: 'Garças-brancas pousadas nas margens, bem pertinho do barco.', foto: 'img/garca.jpg' },
+        { nome: 'Macaco do mangue', texto: 'O macaco-prego que vive entre as árvores do manguezal.', foto: 'img/macaco-do-mangue.jpg' },
+        { nome: 'Dunas', texto: 'Dunas e bancos de areia que surgem com a maré baixa.', foto: 'img/dunas.jpg' },
       ],
     },
   ],
@@ -125,7 +125,7 @@ window.SITE = {
       descricao: 'Passeio exclusivo de barco pelos canais do manguezal + 2 diárias em suíte rústica + experiência gastronômica completa.',
       duracao: '3 dias / 2 noites', pessoas: 'Até 4 pessoas', preco: 1450, promo: 1250, destaque: true,
       inclusos: ['Passeio de barco guiado pelos igarapés', 'Hospedagem à beira d’água com café da manhã', 'Almoço e jantar com frutos do mar frescos', 'Observação de guarás', 'Recepção com água de coco no píer'],
-      foto: 'img/hero.jpg',
+      foto: 'img/bangalo.jpg',
     },
     {
       nome: 'Vivência Caiçara & Pôr do Sol',
@@ -139,14 +139,14 @@ window.SITE = {
       descricao: 'Para observadores de aves, fotógrafos e quem busca silêncio e conexão profunda com o mangue.',
       duracao: '2 dias / 1 noite', pessoas: 'Individual ou casais', preco: 890, promo: null,
       inclusos: ['Saídas nos melhores horários de maré', 'Guia local especializado', 'Hospedagem com deck', 'Refeições artesanais'],
-      foto: 'img/sobre.jpg',
+      foto: 'img/guara.jpg',
     },
   ],
 
   /* ---------- PASSEIO DE BARCO ---------- */
   passeio: {
     nome: 'Navegação pelos Igarapés e Manguezal',
-    foto: 'img/por-do-sol.jpg',
+    foto: 'img/passeio-barco.jpg',
     preco: 150,
     detalhes: [
       ['Duração', '3 a 4 horas de navegação'],
@@ -163,7 +163,7 @@ window.SITE = {
       nome: 'Bangalô Raízes do Mangue', capacidade: 'Casal ou até 3 pessoas', preco: 380,
       descricao: 'Construção em madeira sobre palafitas, varanda panorâmica, rede e vista direta para a maré.',
       comodidades: ['Cama queen', 'Ar-condicionado', 'Frigobar', 'Wi-Fi', 'Café da manhã'],
-      foto: '',
+      foto: 'img/bangalo.jpg',
     },
     {
       nome: 'Suíte Refúgio das Águas', capacidade: 'Casal', preco: 320,
@@ -199,10 +199,15 @@ window.SITE = {
 
   /* ---------- GALERIA ---------- */
   galeria: [
+    { foto: 'img/passeio-barco.jpg', titulo: 'Passeios de barco nos igarapés' },
+    { foto: 'img/rendas-de-bilro.jpg', titulo: 'Rendas de bilro da Raposa' },
+    { foto: 'img/guara.jpg', titulo: 'Santuário dos guarás-vermelhos' },
+    { foto: 'img/dunas.jpg', titulo: 'Dunas e bancos de areia' },
+    { foto: 'img/manguezal.jpg', titulo: 'Manguezal da Raposa' },
+    { foto: 'img/moqueca.jpg', titulo: 'Peixes e moquecas frescas' },
+    { foto: 'img/sururu.jpg', titulo: 'Sururu das marisqueiras' },
+    { foto: 'img/bangalo.jpg', titulo: 'Bangalô sobre as águas' },
     { foto: 'img/hero.jpg', titulo: 'Orla da ilha ao entardecer' },
-    { foto: 'img/sobre.jpg', titulo: 'Ruas históricas e artesanato' },
-    { foto: 'img/por-do-sol.jpg', titulo: 'Pôr do sol no forte' },
-    { foto: 'img/o-capote.jpg', titulo: 'Sabores do O Capote' },
   ],
 
   /* ---------- DEPOIMENTOS ---------- */
