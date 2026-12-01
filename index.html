@@ -1,20 +1,344 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Raízes da Ilha — Turismo, Cultura e Natureza na Raposa</title>
-    <meta name="description" content="Descubra a Raposa de um jeito único, conectando história, cultura, gastronomia e natureza com o Raízes da Ilha." />
-    <meta property="og:title" content="Raízes da Ilha — Turismo, Cultura e Natureza na Raposa" />
-    <meta property="og:description" content="Descubra a Raposa de um jeito único, conectando história, cultura, gastronomia e natureza com o Raízes da Ilha." />
-    <meta property="og:type" content="website" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500;1,600&display=swap" rel="stylesheet" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44' fill='none' stroke='%2344757A' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M30 4v14M30 18C22 18 14 24 8 38M30 18c-3 8-6 14-9 20M30 18c3 8 6 14 9 20M30 18c8 0 16 6 22 20'/%3E%3Cpath d='M2 42c8-4 14 4 22 0s14 4 22 0 10 0 12-2' stroke='%23DE952F'/%3E%3C/svg%3E" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Raízes da Ilha — Turismo, Cultura e Natureza na Raposa</title>
+  <meta name="description" content="Passeios de barco pelo mangue, hospedagem, Restaurante O Capote e pacotes completos na Raposa, Maranhão.">
+  <meta property="og:title" content="Raízes da Ilha">
+  <meta property="og:description" content="Descubra a Raposa de um jeito único, conectando história, cultura e natureza.">
+  <meta property="og:image" content="img/hero.jpg">
+  <meta name="theme-color" content="#1e3a2b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌴</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================= NAV ================= -->
+<header class="nav" id="nav">
+  <div class="wrap nav__in">
+    <a href="#inicio" class="logo" aria-label="Raízes da Ilha — início">
+      <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-palm"/></svg>
+      <span>Raízes<br>da Ilha</span>
+    </a>
+    <nav class="nav__links" id="menu" aria-label="Principal">
+      <a href="#inicio">Início</a>
+      <a href="#sobre">Sobre</a>
+      <a href="#experiencias">Experiências</a>
+      <a href="#pacotes">Pacotes</a>
+      <a href="#restaurante">Restaurante</a>
+      <a href="#galeria">Galeria</a>
+      <a href="#contato">Contato</a>
+      <button class="btn btn--gold nav__cta-mobile" data-open-planner data-t="navBotao">Reserve sua visita</button>
+    </nav>
+    <button class="btn btn--gold nav__cta" data-open-planner>
+      <svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg> <span data-t="navBotao">Reserve sua visita</span>
+    </button>
+    <button class="nav__burger" id="burger" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+  </div>
+</header>
+
+<main>
+<!-- ================= HERO ================= -->
+<section class="hero" id="inicio">
+  <img class="hero__bg" data-img="hero" src="img/hero.jpg" alt="Orla da ilha ao entardecer com palmeiras e casarões" fetchpriority="high">
+  <div class="hero__shade"></div>
+  <div class="wrap hero__in">
+    <p class="badge" data-t="heroBadge">Raízes da Ilha • Raposa – MA</p>
+    <h1 data-t="heroTitulo">Raízes<br>da Ilha</h1>
+    <p class="hero__sub" data-t="heroSub">Descubra a Raposa de um jeito único, conectando história, cultura e natureza.</p>
+    <div class="hero__ctas">
+      <a href="#experiencias" class="btn btn--gold btn--lg"><span data-t="heroBotao">Explore a Ilha</span> <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      <a href="#pacotes" class="btn btn--ghost btn--lg" data-t="heroBotao2">Ver pacotes</a>
+    </div>
+  </div>
+  <a href="#sobre" class="hero__scroll" aria-label="Role para explorar"><span></span></a>
+</section>
+
+<!-- ================= SOBRE ================= -->
+<section class="sobre" id="sobre">
+  <div class="wrap sobre__grid">
+    <div class="sobre__media reveal">
+      <span class="sobre__block" aria-hidden="true"></span>
+      <img data-img="sobre" src="img/sobre.jpg" alt="Ruas históricas com casarões coloridos" loading="lazy">
+      <div class="sobre__badge">
+        <strong data-t="sobreSeloTitulo">Patrimônio &amp; Natureza</strong>
+        <span data-t="sobreSeloTexto">Vivências autênticas pela cultura e pelas águas da ilha.</span>
+      </div>
+    </div>
+    <div class="reveal">
+      <p class="eyebrow" data-t="sobreEyebrow">Sobre o projeto</p>
+      <h2 data-t="sobreTitulo">Da proposta à página publicada</h2>
+      <p data-t="sobreTexto1">A Raízes da Ilha nasceu para valorizar o que há de mais autêntico na Raposa: sua história, seu povo e suas raízes.</p>
+      <p data-t="sobreTexto2">Aqui, você encontra roteiros, cultura, gastronomia e muito mais, tudo pensado para te conectar com a essência da nossa ilha.</p>
+      <ul class="chips">
+        <li>📸 Roteiros turísticos</li><li>🍽️ Gastronomia</li><li>🏛️ Cultura</li><li>📍 Natureza</li>
+      </ul>
+      <a href="#experiencias" class="btn btn--green"><span data-t="sobreBotao">Conheça mais</span> <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </div>
+    <svg class="sobre__sketch" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-palm"/></svg>
+  </div>
+</section>
+
+<!-- ================= EXPERIÊNCIAS ================= -->
+<section class="exp dark" id="experiencias">
+  <div class="wrap exp__grid">
+    <div>
+      <p class="eyebrow eyebrow--gold" data-t="expEyebrow">O que você encontra</p>
+      <h2 data-t="expTitulo">Tudo sobre<br>a Raposa em um só lugar.</h2>
+      <p class="lead" data-t="expSub">Explore, descubra e viva a ilha com a gente. Toque numa categoria para ver mais.</p>
+      <div class="exp__cards" id="expCards"></div>
+    </div>
+    <div class="exp__media reveal">
+      <img data-img="experiencias" src="img/por-do-sol.jpg" alt="Pôr do sol no mar ao lado de um forte histórico" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<!-- ================= PACOTES ================= -->
+<section class="pacotes" id="pacotes">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="eyebrow" data-t="pacotesEyebrow">Experiências completas</p>
+      <h2 data-t="pacotesTitulo">Nossos pacotes</h2>
+      <p class="lead" data-t="pacotesSub">Roteiros planejados para você viver o melhor da ilha com conforto, segurança e sabor.</p>
+    </div>
+    <div class="pacotes__grid" id="pacotesGrid"></div>
+  </div>
+</section>
+
+<!-- ================= PASSEIO ================= -->
+<section class="passeio sand" id="passeio">
+  <div class="wrap passeio__grid">
+    <div class="passeio__media reveal">
+      <img id="passeioFoto" alt="Passeio de barco pelo mangue" loading="lazy">
+      <span class="tag" data-t="passeioSelo">Embarcação segura &amp; guiada</span>
+    </div>
+    <div class="reveal">
+      <p class="eyebrow" data-t="passeioEyebrow">Passeio de barco</p>
+      <h2 data-t="passeioTitulo">Descubra a ilha por outro ângulo.</h2>
+      <h3 id="passeioNome" class="h3"></h3>
+      <p id="passeioTexto"></p>
+      <dl class="specs" id="passeioSpecs"></dl>
+      <div class="notice"><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg><p id="avisoMare"></p></div>
+      <div class="price-row">
+        <div><small>A partir de</small><strong id="passeioPreco"></strong><small>por pessoa</small></div>
+        <a class="btn btn--green" id="passeioCta" target="_blank" rel="noopener" data-t="passeioBotao">Consultar maré e reservar</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HOSPEDAGEM ================= -->
+<section class="hosp" id="hospedagem">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="eyebrow" data-t="hospEyebrow">Hospedagem &amp; conforto</p>
+      <h2 data-t="hospTitulo">Seu refúgio na ilha.</h2>
+      <p class="lead" data-t="hospSub">Desperte com o canto dos pássaros e adormeça com o som tranquilo das águas.</p>
+    </div>
+    <div class="hosp__grid" id="hospGrid"></div>
+  </div>
+</section>
+
+<!-- ================= RESTAURANTE ================= -->
+<section class="rest dark" id="restaurante">
+  <div class="wrap">
+    <div class="rest__cover reveal">
+      <img id="restFoto" alt="Prato de frutos do mar do Restaurante O Capote" loading="lazy">
+      <div class="rest__cover-in">
+        <p class="eyebrow eyebrow--gold" data-t="restEyebrow">Gastronomia maranhense</p>
+        <h2 id="restNome"></h2>
+        <p id="restDesc"></p>
+        <span class="status" id="restStatus"></span>
+      </div>
+    </div>
+    <div class="rest__grid">
+      <div class="rest__info reveal">
+        <h3 class="h3">Informações</h3>
+        <ul class="info-list">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg><span id="restEnd"></span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span id="restHora"></span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><span id="restTel"></span></li>
+        </ul>
+        <a class="btn btn--gold" id="restCta" target="_blank" rel="noopener" data-t="restBotao">Pedir ou reservar mesa</a>
+      </div>
+      <div class="rest__menu reveal">
+        <h3 class="h3">Cardápio</h3>
+        <ul class="menu-cats" id="restMenu"></ul>
+        <p class="muted small" data-t="restNota">Preços e pratos do dia confirmados pelo WhatsApp do restaurante.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PLANEJE ================= -->
+<section class="plan" id="planeje">
+  <div class="wrap plan__grid">
+    <div class="reveal">
+      <p class="eyebrow" data-t="planEyebrow">Planeje sua experiência</p>
+      <h2 data-t="planTitulo">Da ideia ao passeio perfeito</h2>
+      <p class="lead" data-t="planSub">Siga alguns passos simples e comece sua jornada pela ilha.</p>
+      <ol class="steps">
+        <li><span class="steps__n">1</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-search"/></svg><strong data-t="passo1">Explore</strong><small data-t="passo1Texto">Conheça nossas opções de passeios</small></li>
+        <li><span class="steps__n">2</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-cal"/></svg><strong data-t="passo2">Escolha</strong><small data-t="passo2Texto">Reserve a experiência que mais combina com você</small></li>
+        <li><span class="steps__n">3</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-heart"/></svg><strong data-t="passo3">Viva</strong><small data-t="passo3Texto">Aproveite cada momento na Raposa!</small></li>
+      </ol>
+    </div>
+    <div class="plan__card reveal">
+      <img data-img="planeje" src="img/hero.jpg" alt="" loading="lazy">
+      <div>
+        <h3>Raízes da Ilha</h3>
+        <p><em data-t="planFrase">Mais que um destino,<br>uma conexão.</em></p>
+        <button class="btn btn--light" data-open-planner><span data-t="planBotao">Reserve agora</span> <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GALERIA ================= -->
+<section class="gal sand" id="galeria">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="eyebrow" data-t="galEyebrow">Galeria de fotos</p>
+      <h2 data-t="galTitulo">Momentos na ilha</h2>
+    </div>
+    <div class="gal__grid" id="galGrid"></div>
+  </div>
+</section>
+
+<!-- ================= DEPOIMENTOS ================= -->
+<section class="dep" id="depoimentos">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="eyebrow" data-t="depEyebrow">Depoimentos</p>
+      <h2 data-t="depTitulo">Quem viveu, recomenda.</h2>
+    </div>
+    <div class="dep__grid" id="depGrid"></div>
+  </div>
+</section>
+
+<!-- ================= CONTATO ================= -->
+<section class="contato dark" id="contato">
+  <div class="wrap contato__grid">
+    <div class="reveal">
+      <p class="eyebrow eyebrow--gold" data-t="contatoEyebrow">Contato &amp; localização</p>
+      <h2 data-t="contatoTitulo">Vamos planejar sua viagem</h2>
+      <p class="lead" data-t="contatoSub">Tiramos dúvidas, verificamos a maré e montamos o melhor roteiro para você e sua família.</p>
+      <ul class="info-list">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-whats"/></svg><a id="ctWhats" target="_blank" rel="noopener"></a></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg><a id="ctMail"></a></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg><span id="ctLocal"></span></li>
+      </ul>
+      <div class="contato__ctas">
+        <a class="btn btn--gold btn--lg" id="ctCta" target="_blank" rel="noopener" data-t="contatoBotao">Enviar mensagem no WhatsApp</a>
+        <button class="btn btn--ghost btn--lg" data-open-planner data-t="contatoBotao2">Montar meu roteiro</button>
+      </div>
+    </div>
+    <div class="contato__map reveal">
+      <iframe title="Mapa da Raposa, Maranhão" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+        src="https://www.google.com/maps?q=Raposa,+Maranh%C3%A3o&z=13&output=embed"></iframe>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ================= FOOTER ================= -->
+<footer class="foot">
+  <div class="wrap foot__in">
+    <a href="#inicio" class="logo"><svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-palm"/></svg><span>Raízes<br>da Ilha</span></a>
+    <nav class="foot__links" aria-label="Rodapé">
+      <a href="#inicio">Início</a><a href="#sobre">Sobre</a><a href="#experiencias">Experiências</a><a href="#galeria">Galeria</a><a href="#contato">Contato</a>
+    </nav>
+    <div class="foot__social">
+      <a id="sIg" aria-label="Instagram" target="_blank" rel="noopener"><svg class="ic ic--lg"><use href="#i-ig"/></svg></a>
+      <a id="sYt" aria-label="YouTube" target="_blank" rel="noopener"><svg class="ic ic--lg"><use href="#i-yt"/></svg></a>
+      <a id="sTt" aria-label="TikTok" target="_blank" rel="noopener"><svg class="ic ic--lg"><use href="#i-tt"/></svg></a>
+    </div>
+  </div>
+  <div class="wrap foot__bottom">
+    <span>© <span id="ano"></span> Raízes da Ilha. <span data-t="rodape">Todos os direitos reservados.</span></span>
+    <em data-t-site="local">Raposa — Maranhão, Brasil</em>
+  </div>
+</footer>
+
+<!-- WhatsApp flutuante -->
+<a class="fab" id="fab" target="_blank" rel="noopener" aria-label="Falar no WhatsApp"><svg><use href="#i-whats"/></svg></a>
+
+<!-- ================= MODAL: CATEGORIA ================= -->
+<dialog class="modal" id="expModal" aria-labelledby="expModalTitle">
+  <div class="modal__box">
+    <button class="modal__x" data-close aria-label="Fechar">×</button>
+    <p class="eyebrow" id="expModalSub"></p>
+    <h2 id="expModalTitle"></h2>
+    <div class="exp-items" id="expModalItems"></div>
+    <button class="btn btn--green" data-open-planner>Planejar com essa experiência</button>
+  </div>
+</dialog>
+
+<!-- ================= MODAL: PLANEJADOR ================= -->
+<dialog class="modal" id="planner" aria-labelledby="plannerTitle">
+  <form class="modal__box planner" id="plannerForm" novalidate>
+    <button type="button" class="modal__x" data-close aria-label="Fechar">×</button>
+    <p class="eyebrow">Monte seu roteiro</p>
+    <h2 id="plannerTitle">O que você quer aproveitar na Raposa?</h2>
+
+    <fieldset class="pick">
+      <legend class="sr">Experiências</legend>
+      <label><input type="checkbox" name="exp" value="Passeio de barco"><span>🚤 Passeio de barco</span></label>
+      <label><input type="checkbox" name="exp" value="Hospedagem"><span>🛖 Hospedagem</span></label>
+      <label><input type="checkbox" name="exp" value="Restaurante O Capote"><span>🍽️ Restaurante</span></label>
+      <label><input type="checkbox" name="exp" value="Pacote completo"><span>✨ Pacote completo</span></label>
+    </fieldset>
+
+    <div class="row">
+      <label class="field">Adultos<input type="number" name="adultos" min="1" max="50" value="2"></label>
+      <label class="field">Crianças<input type="number" name="criancas" min="0" max="50" value="0"></label>
+      <label class="field">Data (opcional)<input type="date" name="data"></label>
+    </div>
+    <label class="field">Seu nome *<input type="text" name="nome" required placeholder="Ex.: Mariana Silva" autocomplete="name"></label>
+    <label class="field">Observações (opcional)<textarea name="obs" rows="2" placeholder="Ex.: horário de chegada, restrições alimentares, ocasião especial…"></textarea></label>
+    <p class="notice small"><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg><span id="avisoMare2"></span></p>
+    <p class="form-err" id="formErr" role="alert"></p>
+    <button class="btn btn--gold btn--lg btn--block" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-whats"/></svg> Enviar pelo WhatsApp</button>
+    <a class="wa-link" id="waLink" target="_blank" rel="noopener">Se o WhatsApp não abrir, toque aqui →</a>
+  </form>
+</dialog>
+
+<!-- ================= LIGHTBOX ================= -->
+<dialog class="lightbox" id="lightbox" aria-label="Foto ampliada">
+  <button class="modal__x" data-close aria-label="Fechar">×</button>
+  <button class="lb__nav lb__prev" id="lbPrev" aria-label="Anterior">‹</button>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure>
+  <button class="lb__nav lb__next" id="lbNext" aria-label="Próxima">›</button>
+</dialog>
+
+<!-- ================= ÍCONES ================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-palm" viewBox="0 0 64 64" fill="currentColor"><path d="M33 22c-1 9-1 20 1 31h-4c-1-11-1-21 0-31z"/><path d="M31 22C26 12 15 10 6 15c8-1 15 1 20 7-8-3-16-1-21 5 7-3 15-3 21 0l5-5z"/><path d="M33 22c5-10 16-12 25-7-8-1-15 1-20 7 8-3 16-1 21 5-7-3-15-3-21 0l-5-5z"/><path d="M32 21c-2-7 0-13 6-17-2 5-2 10 0 15z"/><path d="M8 54c8-4 16-4 24 0s16 4 24 0v3c-8 4-16 4-24 0S16 53 8 57z"/><path d="M14 60c6-2 12-2 18 0s12 2 18 0v2c-6 2-12 2-18 0s-12-2-18 0z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="4"/></symbol>
+  <symbol id="i-talheres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 3v8M4 3v5a2 2 0 0 0 4 0V3M6 11v10M17 21V3c-2 1-3 4-3 8h3"/></symbol>
+  <symbol id="i-templo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 9l9-5 9 5zM5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 18h18M2 21h20"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-whats" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3z"/></symbol>
+  <symbol id="i-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-yt" viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.3 5 12 5 12 5s-6.3 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.7 19 12 19 12 19s6.3 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/></symbol>
+  <symbol id="i-tt" viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 3h-3.2v12.2a2.7 2.7 0 1 1-2.7-2.7c.3 0 .6 0 .8.1V9.3a6 6 0 1 0 5.1 5.9V9a7.4 7.4 0 0 0 4.3 1.4V7.2A4.3 4.3 0 0 1 16.6 3z"/></symbol>
+</svg>
+
+<script src="data.js"></script>
+<script src="script.js"></script>
+</body>
 </html>
