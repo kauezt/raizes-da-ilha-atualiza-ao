@@ -1,16 +1,15 @@
 import React from 'react';
 import { RootsLogo } from './RootsLogo';
 import { useApp } from '../context/AppContext';
-import { MapPin, ThumbsUp, Video, Play, Mail, Phone, Lock } from 'lucide-react';
+import { ThumbsUp, Video, Play, Mail, Phone } from 'lucide-react';
 import { InstagramIcon } from './InstagramIcon';
-import { SectionEditBadge } from './SectionEditBadge';
 
 interface FooterProps {
   onOpenGallery: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
-  const { settings, getWhatsAppUrl, setIsAdminOpen } = useApp();
+  const { settings, getWhatsAppUrl } = useApp();
   const currentYear = new Date().getFullYear();
 
   return (
@@ -31,11 +30,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
           fill="currentColor"
         />
       </svg>
-
       <div className="max-w-[1180px] mx-auto px-5 sm:px-6 relative z-10">
-        <div className="flex justify-end mb-4">
-          <SectionEditBadge tab="settings" label="Editar Rodapé & Textos" />
-        </div>
 
         {/* Reference-matched single horizontal footer row */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-8 pb-9 border-b border-white/15">
@@ -146,21 +141,6 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
               <Phone size={12} />
               <span>{settings.footerWhatsappLabel || 'Atendimento WhatsApp'}</span>
             </a>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <p className="inline-flex items-center gap-1.5 font-medium text-[#F6F2E4]/90">
-              <span>{settings.address || 'Raposa — Maranhão, Brasil'}</span>
-              <MapPin size={13} className="text-[#DE952F] shrink-0" />
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsAdminOpen(true)}
-              data-testid="footer-admin-entry"
-              className="inline-flex items-center gap-1.5 text-[#F6F2E4]/65 hover:text-[#DE952F] transition-colors cursor-pointer"
-            >
-              <Lock size={12} />
-              <span>Área do Proprietário</span>
-            </button>
           </div>
         </div>
       </div>
