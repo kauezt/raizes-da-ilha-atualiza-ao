@@ -1,7 +1,7 @@
 import React from 'react';
 import { RootsLogo } from './RootsLogo';
 import { useApp } from '../context/AppContext';
-import { ThumbsUp, Video, Play, Mail, Phone, Lock } from 'lucide-react';
+import { ThumbsUp, Video, Play, Mail, Phone, Lock, Camera } from 'lucide-react';
 import { InstagramIcon } from './InstagramIcon';
 
 interface FooterProps {
@@ -9,7 +9,7 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
-  const { settings, getWhatsAppUrl, openAdminTo } = useApp();
+  const { settings, getWhatsAppUrl, openAdminTo, isCloudAdmin } = useApp();
   const currentYear = new Date().getFullYear();
 
   return (
@@ -143,6 +143,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
             </a>
           </div>
 
+          <div className="flex flex-wrap items-center justify-center gap-2">
+          {isCloudAdmin && (
+            <button
+              type="button"
+              data-testid="footer-photos-button"
+              onClick={() => openAdminTo('photos')}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DE952F] hover:bg-[#F6F2E4] text-[#172B2D] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Camera size={12} />
+              <span>Trocar fotos</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="footer-admin-button"
@@ -152,6 +164,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenGallery }) => {
             <Lock size={12} />
             <span>Área do Proprietário</span>
           </button>
+          </div>
         </div>
       </div>
     </footer>

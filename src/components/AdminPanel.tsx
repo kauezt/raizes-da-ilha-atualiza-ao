@@ -7,6 +7,7 @@ import { AdminCategoriesTab } from './AdminCategoriesTab';
 import { AdminQuestionnaireTab } from './AdminQuestionnaireTab';
 import { AdminDigitalMenusTab } from './AdminDigitalMenusTab';
 import { AdminArrivalsTab } from './AdminArrivalsTab';
+import { AdminPhotosTab } from './AdminPhotosTab';
 import {
   formatWhatsAppDisplay,
   resolveOfficialWhatsAppNumber,
@@ -40,6 +41,7 @@ import {
   Lock,
   UtensilsCrossed,
   Calendar,
+  Camera,
 } from 'lucide-react';
 
 interface FieldConfig {
@@ -602,7 +604,8 @@ export const AdminPanel: React.FC = () => {
         adminInitialTab === 'categories' ||
         adminInitialTab === 'digital-menus' ||
         adminInitialTab === 'arrivals' ||
-        adminInitialTab === 'backup')
+        adminInitialTab === 'backup' ||
+        adminInitialTab === 'photos')
     ) {
       setActiveTab(adminInitialTab);
     }
@@ -1178,6 +1181,26 @@ export const AdminPanel: React.FC = () => {
       {/* Tabs Bar */}
       <div className="bg-[#1D373A] border-b border-[#2C4F53] px-4 sm:px-6 py-3 flex gap-2 flex-wrap items-center">
         {isCloudAdmin && (
+          <button
+            type="button"
+            data-testid="admin-tab-photos"
+            onClick={() => {
+              setActiveTab('photos');
+              setEditingItem(null);
+              setNewUrlInput('');
+              setConfirmAction(null);
+            }}
+            className={`px-4 py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              activeTab === 'photos'
+                ? 'bg-[#DE952F] text-[#172B2D] font-bold shadow-md'
+                : 'bg-[#31575B] text-[#F6F2E4] font-medium hover:bg-[#44757A] border border-[#578B90]'
+            }`}
+          >
+            <Camera size={13} />
+            <span>Fotos do Site</span>
+          </button>
+        )}
+        {isCloudAdmin && (
           <>
             <button
               type="button"
@@ -1351,7 +1374,9 @@ export const AdminPanel: React.FC = () => {
 
       {/* Main Body */}
       <div className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full pb-24">
-        {activeTab === 'questionnaire' ? (
+        {activeTab === 'photos' ? (
+          <AdminPhotosTab showStatus={showStatus} />
+        ) : activeTab === 'questionnaire' ? (
           <AdminQuestionnaireTab
             showStatus={showStatus}
             onCloseAdmin={() => setIsAdminOpen(false)}
