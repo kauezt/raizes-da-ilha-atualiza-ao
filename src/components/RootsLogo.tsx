@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import brandIcon from '../assets/brand/logo-icone.png';
 
 interface RootsLogoProps {
   className?: string;
@@ -38,8 +39,6 @@ export const RootsLogo: React.FC<RootsLogoProps> = ({
     : 'text-lg sm:text-xl';
 
   const textColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#44757A]';
-  const iconColor = tone === 'light' ? 'text-[#F6F2E4]' : 'text-[#44757A]';
-  const waveStroke = tone === 'light' ? '#DE952F' : '#B74C1E';
 
   const renderBrandName = () => {
     const rawName = (settings.name || 'Raízes da Ilha').trim();
@@ -63,37 +62,13 @@ export const RootsLogo: React.FC<RootsLogoProps> = ({
     );
   };
 
-  if (settings.logo) {
-    return (
-      <div className={`flex items-center gap-2.5 sm:gap-3 min-w-0 max-w-full ${className}`}>
-        <img
-          src={settings.logo}
-          alt={settings.name}
-          className={`${heightClass} w-auto object-contain shrink-0`}
-        />
-        {!hideText && renderBrandName()}
-      </div>
-    );
-  }
-
   return (
     <div className={`flex items-center gap-2.5 sm:gap-3 min-w-0 max-w-full ${className}`}>
-      <svg
-        viewBox="0 0 60 44"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        className={`${heightClass} w-auto shrink-0 ${iconColor} transition-transform duration-300 hover:scale-105`}
-        aria-hidden="true"
+      <span
+        className={`${heightClass} aspect-square shrink-0 rounded-full bg-[#F6F3E4] p-1 shadow-sm ring-1 ring-black/5 flex items-center justify-center transition-transform duration-300 hover:scale-105`}
       >
-        <path d="M30 4v14M30 18C22 18 14 24 8 38M30 18c-3 8-6 14-9 20M30 18c3 8 6 14 9 20M30 18c8 0 16 6 22 20" />
-        <path
-          d="M2 42c8-4 14 4 22 0s14 4 22 0 10 0 12-2"
-          stroke={waveStroke}
-          strokeWidth="2.6"
-        />
-      </svg>
+        <img src={brandIcon} alt="" aria-hidden="true" className="h-full w-full object-contain" />
+      </span>
       {!hideText && renderBrandName()}
     </div>
   );

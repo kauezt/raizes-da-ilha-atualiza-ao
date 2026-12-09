@@ -17,20 +17,11 @@ export const App: React.FC = () => {
   const [selectedExperience, setSelectedExperience] = useState<ExperienceCategory | null>(null);
   const [preselectedService, setPreselectedService] = useState<ServiceOptionId | null>(null);
 
-  // Synchronize document title and favicon with settings
+  // Synchronize document title with settings (logo and favicon are fixed brand assets)
   useEffect(() => {
     document.title =
       settings.pageTitle?.trim() || `${settings.name} — Turismo, Cultura e Natureza na Raposa`;
-    if (settings.favicon) {
-      let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
-      if (!link) {
-        link = document.createElement('link');
-        link.rel = 'icon';
-        document.head.appendChild(link);
-      }
-      link.href = settings.favicon;
-    }
-  }, [settings.name, settings.pageTitle, settings.favicon]);
+  }, [settings.name, settings.pageTitle]);
 
   const handleOpenGallery = () => {
     if (activeGallery.length > 0) {
