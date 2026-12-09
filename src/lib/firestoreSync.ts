@@ -29,6 +29,14 @@ import {
   db,
   handleFirestoreError,
 } from './firebase';
+import {
+  computeProportionalDataUrlBudgets,
+  estimateFirestoreDocBytes,
+  getAtPath,
+  setAtPath,
+  stripUndefinedDeep,
+} from '../utils/firestorePayload';
+import { shrinkDataUrlToBudget } from '../utils/imageUtils';
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 
@@ -48,13 +56,41 @@ function clampString(val: unknown, maxLen: number): string {
   return String(val).slice(0, maxLen);
 }
 
+async function prepareFirestoreDocPayload<T extends Record<string, unknown>>(
+  rawDoc: T,
+  maxBytes = 860_000
+): Promise<T> {
+  const cleaned = stripUndefinedDeep(rawDoc);
+
+  for (const passLimit of [maxBytes, Math.min(maxBytes, 720_000)]) {
+    const targets = computeProportionalDataUrlBudgets(cleaned, passLimit);
+    if (targets.length === 0) {
+      break;
+    }
+    for (const target of targets) {
+      const currentVal = getAtPath(cleaned, target.path);
+      if (typeof currentVal === 'string' && currentVal.startsWith('data:image/')) {
+        const shrunk = await shrinkDataUrlToBudget(currentVal, target.maxLength);
+        setAtPath(cleaned, target.path, shrunk);
+      }
+    }
+    if (estimateFirestoreDocBytes(cleaned) <= 920_000) {
+      break;
+    }
+  }
+
+  return cleaned;
+}
+
 function sanitizeSettingsMap(settings: SiteSettings): Record<string, unknown> {
   const output: Record<string, unknown> = {};
   const entries = Object.entries(settings || {}).slice(0, 240);
   for (const [k, v] of entries) {
-    if (typeof v === 'boolean' || typeof v === 'number') {
+    if (typeof v === 'boolean') {
       output[k] = v;
-    } else if (v !== undefined) {
+    } else if (typeof v === 'number') {
+      output[k] = Number.isFinite(v) ? v : 0;
+    } else if (v !== undefined && v !== null) {
       output[k] = String(v).slice(0, 450000);
     }
   }
@@ -70,25 +106,11 @@ export function isVerifiedBootstrappedAdmin(user: User | null): boolean {
 }
 
 export async function checkIsAdminUser(user: User | null): Promise<boolean> {
-  if (!user || !user.emailVerified) return false;
-  if (isVerifiedBootstrappedAdmin(user)) return true;
-
-  const adminPath = `admins/${user.uid}`;
-  try {
-    const snap = await getDoc(doc(db, 'admins', user.uid));
-    return snap.exists();
-  } catch (error) {
-    // Non-admins receive permission denied when probing admins/{uid} if not owner/admin
-    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-    if (msg.includes('permission') || msg.includes('insufficient')) {
-      return false;
-    }
-    handleFirestoreError(error, OperationType.GET, adminPath);
-  }
+  return isVerifiedBootstrappedAdmin(user);
 }
 
 export async function syncSignedInUserProfile(user: User): Promise<void> {
-  if (!user.emailVerified || !user.email) return;
+  if (!isVerifiedBootstrappedAdmin(user) || !user.email) return;
   const userId = toSafeFirestoreId(user.uid, 'user');
   const userPath = `users/${userId}`;
   const ref = doc(db, 'users', userId);
@@ -373,11 +395,14 @@ export function subscribeAuthenticatedAdminChanges(
   user: User,
   onSettingsUpdate: (settings: Partial<SiteSettings>) => void
 ): Unsubscribe {
+  if (!isVerifiedBootstrappedAdmin(user)) {
+    return () => undefined;
+  }
   const path = 'site_content/settings';
   return onSnapshot(
     doc(db, 'site_content', 'settings'),
     (snap) => {
-      if (!user || !snap.exists()) return;
+      if (!isVerifiedBootstrappedAdmin(user) || !snap.exists()) return;
       const data = snap.data();
       if (data && typeof data.settings === 'object' && data.settings !== null) {
         onSettingsUpdate(data.settings as Partial<SiteSettings>);
@@ -396,6 +421,7 @@ export async function pushSettingsToCloud(user: User, settings: SiteSettings): P
   const cleanSettings = sanitizeSettingsMap(settings);
 
   try {
+    const fitted = await prepareFirestoreDocPayload({ settings: cleanSettings });
     const existing = await getDoc(ref);
     const existingData = existing.exists() ? existing.data() : null;
     const hasValidMeta =
@@ -406,14 +432,14 @@ export async function pushSettingsToCloud(user: User, settings: SiteSettings): P
     if (!existing.exists() || !hasValidMeta) {
       await setDoc(ref, {
         id: 'settings',
-        settings: cleanSettings,
+        settings: fitted.settings,
         updatedBy: uid,
         createdAt: existingData?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(ref, {
-        settings: cleanSettings,
+        settings: fitted.settings,
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       });
@@ -481,10 +507,16 @@ export async function pushExperienceItemToCloud(
 
   try {
     const existing = await getDoc(ref);
-    const baseFields: Record<string, unknown> = {
+    const rawFields: Record<string, unknown> = {
       categoryId: item.categoryId,
-      nome: clampString(item.nome || 'Experiência', 140),
+      nome: clampString(String(item.nome || '').trim() || 'Experiência', 140),
+      subtitulo: clampString(item.subtitulo || '', 160),
       descricao: clampString(item.descricao || '', 2000),
+      detalhe: clampString(item.detalhe || '', 200),
+      preco:
+        item.preco !== undefined && item.preco !== null && item.preco !== ''
+          ? clampString(item.preco, 60)
+          : '',
       fotos:
         fotos.length > 0
           ? fotos
@@ -494,26 +526,22 @@ export async function pushExperienceItemToCloud(
       ativo: item.ativo !== false,
       ordem: Number.isFinite(Number(item.ordem)) ? Math.max(0, Number(item.ordem)) : 0,
       updatedBy: uid,
-      updatedAt: serverTimestamp(),
     };
-    if (item.subtitulo) {
-      baseFields.subtitulo = clampString(item.subtitulo, 160);
-    }
-    if (item.detalhe) {
-      baseFields.detalhe = clampString(item.detalhe, 200);
-    }
-    if (item.preco !== undefined && item.preco !== '') {
-      baseFields.preco = clampString(item.preco, 60);
-    }
+
+    const fittedFields = await prepareFirestoreDocPayload(rawFields);
 
     if (!existing.exists()) {
       await setDoc(ref, {
         _id: itemId,
-        ...baseFields,
+        ...fittedFields,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(ref, baseFields);
+      await updateDoc(ref, {
+        ...fittedFields,
+        updatedAt: serverTimestamp(),
+      });
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -544,23 +572,26 @@ export async function pushCatalogItemToCloud(
   for (const [k, v] of Object.entries(item || {}).slice(0, 40)) {
     if (v === undefined) continue;
     if (Array.isArray(v)) {
-      sanitizedPayload[k] = v.slice(0, 20).map((entry) =>
-        typeof entry === 'string' ? clampString(entry, 450000) : entry
+      sanitizedPayload[k] = stripUndefinedDeep(
+        v.slice(0, 20).map((entry) =>
+          typeof entry === 'string' ? clampString(entry, 450000) : entry
+        )
       );
     } else if (typeof v === 'string') {
       sanitizedPayload[k] = clampString(v, 450000);
     } else {
-      sanitizedPayload[k] = v;
+      sanitizedPayload[k] = stripUndefinedDeep(v);
     }
   }
 
   try {
+    const fitted = await prepareFirestoreDocPayload({ payload: sanitizedPayload });
     const existing = await getDoc(ref);
     if (!existing.exists()) {
       await setDoc(ref, {
         _id: itemId,
         collection: collectionName,
-        payload: sanitizedPayload,
+        payload: fitted.payload,
         ativo: item.ativo !== false,
         ordem: Number.isFinite(Number(item.ordem)) ? Math.max(0, Number(item.ordem)) : 0,
         updatedBy: uid,
@@ -569,7 +600,7 @@ export async function pushCatalogItemToCloud(
       });
     } else {
       await updateDoc(ref, {
-        payload: sanitizedPayload,
+        payload: fitted.payload,
         ativo: item.ativo !== false,
         ordem: Number.isFinite(Number(item.ordem)) ? Math.max(0, Number(item.ordem)) : 0,
         updatedBy: uid,
@@ -603,7 +634,7 @@ export async function pushDigitalMenuToCloud(user: User, menu: DigitalMenu): Pro
     order: Number.isFinite(Number(cat.order)) ? Math.max(0, Number(cat.order)) : idx + 1,
     visible: cat.visible !== false,
     ...(cat.subtitle ? { subtitle: clampString(cat.subtitle, 220) } : {}),
-    ...(cat.image ? { image: clampString(cat.image, 1024) } : {}),
+    ...(cat.image && cat.image.length <= 1024 ? { image: cat.image } : {}),
     ...(cat.requiresAge18 ? { requiresAge18: true } : {}),
     ...(cat.specialNotice ? { specialNotice: clampString(cat.specialNotice, 260) } : {}),
   }));
@@ -615,25 +646,33 @@ export async function pushDigitalMenuToCloud(user: User, menu: DigitalMenu): Pro
     description: clampString(item.description || '', 1000),
     price: Number.isFinite(Number(item.price)) ? Math.max(0, Number(item.price)) : 0,
     photo: clampString(item.photo || '', 450000),
-    ...(item.photoCrop ? { photoCrop: item.photoCrop } : {}),
+    ...(item.photoCrop ? { photoCrop: stripUndefinedDeep(item.photoCrop) } : {}),
     ...(item.photoIsIllustrative !== undefined
       ? { photoIsIllustrative: Boolean(item.photoIsIllustrative) }
       : {}),
     available: item.available !== false,
     order: Number.isFinite(Number(item.order)) ? Math.max(0, Number(item.order)) : idx + 1,
-    ...(Array.isArray(item.variations) ? { variations: item.variations.slice(0, 12) } : {}),
+    ...(Array.isArray(item.variations)
+      ? { variations: stripUndefinedDeep(item.variations.slice(0, 12)) }
+      : {}),
     ...(Array.isArray(item.flavors)
       ? { flavors: item.flavors.slice(0, 20).map((f) => clampString(f, 80)) }
       : {}),
-    ...(Array.isArray(item.milkOptions) ? { milkOptions: item.milkOptions.slice(0, 6) } : {}),
+    ...(Array.isArray(item.milkOptions)
+      ? { milkOptions: stripUndefinedDeep(item.milkOptions.slice(0, 6)) }
+      : {}),
     ...(Array.isArray(item.accompaniments)
       ? { accompaniments: item.accompaniments.slice(0, 20).map((a) => clampString(a, 100)) }
       : {}),
     ...(item.customizableAccompaniments ? { customizableAccompaniments: true } : {}),
-    ...(Array.isArray(item.addons) ? { addons: item.addons.slice(0, 20) } : {}),
+    ...(Array.isArray(item.addons)
+      ? { addons: stripUndefinedDeep(item.addons.slice(0, 20)) }
+      : {}),
     ...(item.requiresAge18 ? { requiresAge18: true } : {}),
     ...(item.isFeatured ? { isFeatured: true } : {}),
-    ...(item.availabilityRule ? { availabilityRule: item.availabilityRule } : {}),
+    ...(item.availabilityRule
+      ? { availabilityRule: stripUndefinedDeep(item.availabilityRule) }
+      : {}),
   }));
 
   const sanitizedMenuImages = (menu.menuImages || [])
@@ -643,13 +682,13 @@ export async function pushDigitalMenuToCloud(user: User, menu: DigitalMenu): Pro
       id: toSafeFirestoreId(img.id, `mimg-${idx + 1}`),
       url: clampString(img.url.trim(), 450000),
       ...(img.caption ? { caption: clampString(img.caption, 200) } : {}),
-      ...(img.crop ? { crop: img.crop } : {}),
+      ...(img.crop ? { crop: stripUndefinedDeep(img.crop) } : {}),
       order: Number.isFinite(Number(img.order)) ? Math.max(0, Number(img.order)) : idx + 1,
     }));
 
-  const payload: Record<string, unknown> = {
+  const rawPayload: Record<string, unknown> = {
     ...(menu.restaurantId ? { restaurantId: toSafeFirestoreId(menu.restaurantId, 'rest') } : {}),
-    name: clampString(menu.name || 'Cardápio', 120),
+    name: clampString(String(menu.name || '').trim() || 'Cardápio', 120),
     description: clampString(menu.description || '', 320),
     logo: clampString(menu.logo || '', 450000),
     active: menu.active !== false,
@@ -665,19 +704,23 @@ export async function pushDigitalMenuToCloud(user: User, menu: DigitalMenu): Pro
     items: sanitizedItems,
     menuImages: sanitizedMenuImages,
     updatedBy: uid,
-    updatedAt: serverTimestamp(),
   };
 
   try {
+    const fittedPayload = await prepareFirestoreDocPayload(rawPayload);
     const existing = await getDoc(ref);
     if (!existing.exists()) {
       await setDoc(ref, {
         id: menuId,
-        ...payload,
+        ...fittedPayload,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(ref, payload);
+      await updateDoc(ref, {
+        ...fittedPayload,
+        updatedAt: serverTimestamp(),
+      });
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -693,26 +736,26 @@ export async function pushRestaurantToCloud(
   const path = `restaurants/${restId}`;
   const ref = doc(db, 'restaurants', restId);
 
-  const payload: Record<string, unknown> = {
-    slug: clampString(restaurant.slug || restId, 128),
-    name: clampString(restaurant.name || 'Restaurante', 140),
+  const rawPayload: Record<string, unknown> = {
+    slug: clampString(String(restaurant.slug || '').trim() || restId, 128),
+    name: clampString(String(restaurant.name || '').trim() || 'Restaurante', 140),
     description: clampString(restaurant.description || '', 500),
     logo: clampString(restaurant.logo || '', 450000),
-    ...(restaurant.logoCrop ? { logoCrop: restaurant.logoCrop } : {}),
+    ...(restaurant.logoCrop ? { logoCrop: stripUndefinedDeep(restaurant.logoCrop) } : {}),
     coverImage: clampString(restaurant.coverImage || '', 450000),
-    ...(restaurant.coverCrop ? { coverCrop: restaurant.coverCrop } : {}),
+    ...(restaurant.coverCrop ? { coverCrop: stripUndefinedDeep(restaurant.coverCrop) } : {}),
     coverIsIllustrative: Boolean(restaurant.coverIsIllustrative),
     address: clampString(restaurant.address || '', 240),
     phone: clampString(restaurant.phone || '', 60),
     whatsapp: clampString(restaurant.whatsapp || '', 40),
     openingHoursText: clampString(restaurant.openingHoursText || '', 200),
-    schedule: (restaurant.schedule || []).slice(0, 7),
+    schedule: stripUndefinedDeep((restaurant.schedule || []).slice(0, 7)),
     forceStatus: restaurant.forceStatus || 'auto',
     specialNotices: (restaurant.specialNotices || []).slice(0, 10).map((n) => clampString(n, 240)),
     ...(restaurant.pricingDisclaimer
       ? { pricingDisclaimer: clampString(restaurant.pricingDisclaimer, 240) }
       : {}),
-    deliveryConfig: {
+    deliveryConfig: stripUndefinedDeep({
       enabledModalities: restaurant.deliveryConfig?.enabledModalities || ['delivery', 'pickup', 'dine_in'],
       deliveryFee: Number(restaurant.deliveryConfig?.deliveryFee) || 0,
       freeDeliveryMin: Number(restaurant.deliveryConfig?.freeDeliveryMin) || 0,
@@ -724,24 +767,28 @@ export async function pushRestaurantToCloud(
       ...(restaurant.deliveryConfig?.autoMessages
         ? { autoMessages: restaurant.deliveryConfig.autoMessages }
         : {}),
-    },
+    }),
     defaultMenuId: clampString(restaurant.defaultMenuId || 'menu-principal', 128),
     active: restaurant.active !== false,
     isDefault: Boolean(restaurant.isDefault),
     updatedBy: uid,
-    updatedAt: serverTimestamp(),
   };
 
   try {
+    const fittedPayload = await prepareFirestoreDocPayload(rawPayload);
     const existing = await getDoc(ref);
     if (!existing.exists()) {
       await setDoc(ref, {
         id: restId,
-        ...payload,
+        ...fittedPayload,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(ref, payload);
+      await updateDoc(ref, {
+        ...fittedPayload,
+        updatedAt: serverTimestamp(),
+      });
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

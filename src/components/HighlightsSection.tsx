@@ -1,12 +1,12 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { Camera, Utensils, Landmark, MapPin, Plus } from 'lucide-react';
+import { Camera, Utensils, Landmark, MapPin } from 'lucide-react';
 import { ExperienceCategory } from './ExperienceModal';
+import { SectionEditBadge } from './SectionEditBadge';
 import {
   getCategoryItems,
   getExperienceCategoryConfig,
 } from '../utils/experienceCategories';
-import { SectionEditBadge } from './SectionEditBadge';
 
 interface HighlightsSectionProps {
   onSelectCategory: (category: ExperienceCategory) => void;
@@ -17,8 +17,6 @@ export const HighlightsSection: React.FC<HighlightsSectionProps> = ({ onSelectCa
     settings,
     experienceCategories,
     experienceItems,
-    isCloudAdmin,
-    openAdminTo,
   } = useApp();
 
   const roteirosMeta = getExperienceCategoryConfig(experienceCategories, 'roteiros');
@@ -89,21 +87,9 @@ export const HighlightsSection: React.FC<HighlightsSectionProps> = ({ onSelectCa
       className="py-12 sm:py-16 bg-[#F6F2E4] text-[#1C3437] border-t border-[#44757A]/15 relative"
     >
       <div className="max-w-[1180px] mx-auto px-5 sm:px-6 relative z-10">
-        {(isCloudAdmin) && (
-          <div className="flex flex-wrap justify-end gap-2 mb-4">
-            <SectionEditBadge tab="settings" label="Editar Textos & Foto" />
-            <SectionEditBadge tab="categories" label="Editar Categorias" />
-            <button
-              type="button"
-              data-testid="highlights-admin-categories-btn"
-              onClick={() => openAdminTo('categories')}
-              className="inline-flex items-center gap-1.5 bg-[#DE952F] hover:bg-[#e5a344] text-[#172B2D] text-xs font-bold px-3.5 py-1.5 rounded-full shadow-lg transition-all cursor-pointer uppercase tracking-wider"
-            >
-              <Plus size={13} />
-              <span>Adicionar Imagens &amp; Nomes</span>
-            </button>
-          </div>
-        )}
+        <div className="flex justify-end mb-2">
+          <SectionEditBadge tab="categories" label="Editar Categorias & Experiências" />
+        </div>
 
         {/* Heading Area */}
         <div className="max-w-2xl space-y-3 mb-7 sm:mb-9">

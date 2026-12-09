@@ -5,10 +5,10 @@ import { AboutSection } from './components/AboutSection';
 import { HighlightsSection } from './components/HighlightsSection';
 import { BookingQuestionnaire } from './components/BookingQuestionnaire';
 import { Footer } from './components/Footer';
-import { FloatingWhatsApp, FloatingAdminButton } from './components/FloatingButtons';
-import { AdminPanel } from './components/AdminPanel';
+import { FloatingWhatsApp } from './components/FloatingButtons';
 import { Lightbox } from './components/Lightbox';
 import { ExperienceModal, ExperienceCategory } from './components/ExperienceModal';
+import { AdminPanel } from './components/AdminPanel';
 import { useApp } from './context/AppContext';
 import { ServiceOptionId } from './utils/questionnaire';
 
@@ -75,12 +75,11 @@ export const App: React.FC = () => {
 
       <Lightbox />
 
-      {/* Discrete Floating Controls */}
-      <FloatingWhatsApp />
-      <FloatingAdminButton />
-
-      {/* Admin Panel */}
+      {/* Owner Admin Panel */}
       <AdminPanel />
+
+      {/* Floating Controls */}
+      <FloatingWhatsApp />
     </div>
   );
 };

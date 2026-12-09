@@ -36,36 +36,58 @@ export async function uploadAdminImageFile(
   }
 
   const dataBase64 = await compressImageFile(file, {
-    maxDimension: options.maxDimension ?? 1600,
-    quality: 0.85,
+    maxDimension: options.maxDimension ?? 1400,
+    quality: 0.8,
     preserveTransparency: options.preserveTransparency ?? false,
+    maxDataUrlLength: 160000,
   });
 
-  const idToken = await user.getIdToken();
-  const response = await fetch('/api/uploads', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      filename: file.name,
-      dataBase64,
-    }),
-  });
+  try {
+    const idToken = await user.getIdToken();
+    const response = await fetch('/api/uploads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        filename: file.name,
+        dataBase64,
+      }),
+    });
 
-  const payload = (await response.json().catch(() => ({}))) as Partial<UploadedImageResult> & {
-    error?: string;
-  };
-  if (!response.ok || !payload.url) {
-    throw new Error(payload.error || 'Falha ao enviar imagem para o servidor.');
+    const payload = (await response.json().catch(() => ({}))) as Partial<UploadedImageResult> & {
+      error?: string;
+    };
+    if (response.ok && payload.url) {
+      return {
+        url: payload.url,
+        filename: payload.filename || '',
+        mimeType: payload.mimeType || 'image/jpeg',
+        size: payload.size || 0,
+      };
+    }
+
+    if (response.status === 401 || response.status === 403 || response.status === 400 || response.status === 413) {
+      throw new Error(payload.error || 'Falha ao enviar imagem para o servidor.');
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Sessão inválida') ||
+        err.message.includes('Acesso restrito') ||
+        err.message.includes('Formato não permitido') ||
+        err.message.includes('excede o limite'))
+    ) {
+      throw err;
+    }
   }
 
   return {
-    url: payload.url,
-    filename: payload.filename || '',
-    mimeType: payload.mimeType || 'image/jpeg',
-    size: payload.size || 0,
+    url: dataBase64,
+    filename: file.name,
+    mimeType: 'image/jpeg',
+    size: dataBase64.length,
   };
 }
 

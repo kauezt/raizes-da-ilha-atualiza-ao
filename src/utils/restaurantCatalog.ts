@@ -34,7 +34,7 @@ export function normalizeRestaurants(raw?: RestaurantProfile[] | null): Restaura
     specialNotices: Array.isArray(rest.specialNotices) ? [...rest.specialNotices] : [],
     adminEmails: Array.isArray(rest.adminEmails)
       ? rest.adminEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
-      : ['kauezt1@gmail.com'],
+      : [],
     deliveryConfig: {
       ...O_CAPOTE_RESTAURANT.deliveryConfig,
       ...(rest.deliveryConfig || {}),

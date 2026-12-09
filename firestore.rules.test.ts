@@ -44,5 +44,6 @@ test('Dirty Dozen constraints: allow list never calls get() or exists(), and no 
   assert.ok(rules.includes('function isValidRestaurantProfile('));
   assert.ok(rules.includes('match /restaurants/{restaurantId}'));
   assert.equal(rules.includes("'adminEmails'"), false, 'Public restaurants rule must never allow adminEmails PII field');
+  assert.equal(rules.includes('exists(/databases/$(database)/documents/admins/'), false, 'isAdmin must not allow secondary /admins document escalation');
 });
 

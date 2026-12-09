@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { MessageCircle, Settings } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 
 export const FloatingWhatsApp: React.FC = () => {
   const { getWhatsAppUrl, hasMobileCartBar } = useApp();
@@ -21,25 +21,5 @@ export const FloatingWhatsApp: React.FC = () => {
         Fale conosco no WhatsApp
       </span>
     </a>
-  );
-};
-
-export const FloatingAdminButton: React.FC = () => {
-  const { setIsAdminOpen, hasMobileCartBar, isCloudAdmin, isRestaurantAdmin } = useApp();
-
-  if (!isCloudAdmin && !isRestaurantAdmin) return null;
-
-  return (
-    <button
-      type="button"
-      onClick={() => setIsAdminOpen(true)}
-      className={`fixed left-5 ${
-        hasMobileCartBar ? 'bottom-24 lg:bottom-5' : 'bottom-5'
-      } z-40 bg-[#31575B]/90 hover:bg-[#254549] text-[#f4efe3] px-3.5 py-2 rounded-full font-medium text-[11px] uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-black/20 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer border border-white/15 backdrop-blur-sm opacity-80 hover:opacity-100`}
-      aria-label="Abrir painel do administrador"
-    >
-      <Settings size={14} />
-      <span>Painel Admin</span>
-    </button>
   );
 };

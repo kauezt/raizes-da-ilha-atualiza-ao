@@ -41,10 +41,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isBootstrappedAdmin();
     }
 
     // Entity Validation Blueprints
@@ -53,7 +50,7 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
         isValidId(data.uid) &&
         data.uid == adminId &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.email is string && data.email.lower() == 'kauezt1@gmail.com' &&
         data.role is string && data.role == 'admin' &&
         data.createdAt is timestamp;
     }
@@ -215,21 +212,21 @@ service cloud.firestore {
       allow get: if docId == 'connection';
     }
 
-    // Admins Collection
+    // Admins Collection (Strictly restricted to verified owner email)
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow get: if isValidId(adminId) && isBootstrappedAdmin();
       allow list: if isBootstrappedAdmin();
-      allow create: if isAdmin() &&
+      allow create: if isBootstrappedAdmin() &&
         isValidId(adminId) &&
         isValidAdminUser(incoming(), adminId) &&
         incoming().createdAt == request.time;
-      allow update: if isAdmin() &&
+      allow update: if isBootstrappedAdmin() &&
         isValidId(adminId) &&
         isValidAdminUser(incoming(), adminId) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email']);
-      allow delete: if isAdmin() && isValidId(adminId);
+      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
     }
 
     // Users Collection (PII Isolated to Owner & Admin)

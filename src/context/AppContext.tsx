@@ -76,6 +76,7 @@ import {
   syncEntireAppDataToCloud,
   syncSignedInUserProfile,
 } from '../lib/firestoreSync';
+import { formatSaveErrorMessage } from '../utils/firestorePayload';
 
 const EDIT_MODE_KEY = 'raizes_da_ilha_edit_mode';
 
@@ -280,6 +281,7 @@ interface AppContextType {
   isHydrated: boolean;
   saveStatus: SaveStatus;
   saveError: string | null;
+  getLastSaveError: () => string | null;
   lastSavedAt: number | null;
   updateSettings: (newSettings: Partial<SiteSettings>) => Promise<boolean>;
   updateExperienceCategory: (category: ExperienceCategoryConfig) => Promise<boolean>;
@@ -349,6 +351,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const saveErrorRef = useRef<string | null>(null);
+  const setSaveErrorState = useCallback((msg: string | null) => {
+    saveErrorRef.current = msg;
+    setSaveError(msg);
+  }, []);
+  const getLastSaveError = useCallback(() => saveErrorRef.current, []);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
@@ -536,6 +544,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
 
       if (user) {
+        const isOwner = isVerifiedBootstrappedAdmin(user);
+        if (!isOwner) {
+          isCloudAdminRef.current = false;
+          isRestaurantAdminRef.current = false;
+          setIsCloudAdmin(false);
+          setIsRestaurantAdmin(false);
+          setRestaurantPriceHistory([]);
+          setRestaurantAuditLogs([]);
+          setEditModeState(false);
+          void signOutFirebase().catch(() => undefined);
+          return;
+        }
+
         try {
           await syncSignedInUserProfile(user);
         } catch (err) {
@@ -544,13 +565,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         const adminFlag = await checkIsAdminUser(user).catch(() => false);
         isCloudAdminRef.current = adminFlag;
+        isRestaurantAdminRef.current = adminFlag;
         setIsCloudAdmin(adminFlag);
+        setIsRestaurantAdmin(adminFlag);
         if (!adminFlag) {
           setEditModeState(false);
+        } else {
+          try {
+            const savedPref = localStorage.getItem(EDIT_MODE_KEY);
+            setEditModeState(savedPref === 'true');
+          } catch {
+            setEditModeState(false);
+          }
         }
 
         try {
-          const cloudSnapshot = await fetchCloudAppData(isVerifiedBootstrappedAdmin(user));
+          const cloudSnapshot = await fetchCloudAppData(adminFlag);
           if (!hasLocalMutationRef.current) {
             applyCloudSnapshot(cloudSnapshot);
           }
@@ -558,39 +588,37 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           console.warn('Authenticated cloud refresh failed:', err);
         }
 
-        // Check multi-restaurant admin authority on Express server
-        try {
-          const adminRestState = await fetchAdminRestaurantsState(user);
-          isRestaurantAdminRef.current = true;
-          setIsRestaurantAdmin(true);
-          setRestaurantPriceHistory(adminRestState.priceHistory);
-          setRestaurantAuditLogs(adminRestState.auditLogs);
-          if (!hasLocalMutationRef.current && (adminRestState.restaurants.length > 0 || adminRestState.menus.length > 0)) {
+        // Load multi-restaurant admin authority on Express server for verified owner
+        if (adminFlag) {
+          try {
+            const adminRestState = await fetchAdminRestaurantsState(user);
+            setRestaurantPriceHistory(adminRestState.priceHistory);
+            setRestaurantAuditLogs(adminRestState.auditLogs);
+            if (!hasLocalMutationRef.current && (adminRestState.restaurants.length > 0 || adminRestState.menus.length > 0)) {
+              const merged = mergeWithDefaults({
+                ...dataRef.current,
+                restaurants: adminRestState.restaurants.length > 0 ? adminRestState.restaurants : dataRef.current.restaurants,
+                digitalMenus: adminRestState.menus.length > 0 ? adminRestState.menus : dataRef.current.digitalMenus,
+              });
+              dataRef.current = merged;
+              setData(merged);
+              void saveAppData(merged);
+            }
+          } catch {
+            setRestaurantPriceHistory([]);
+            setRestaurantAuditLogs([]);
+          }
+
+          unsubscribeSnapshot = subscribeAuthenticatedAdminChanges(user, (cloudSettings) => {
             const merged = mergeWithDefaults({
               ...dataRef.current,
-              restaurants: adminRestState.restaurants.length > 0 ? adminRestState.restaurants : dataRef.current.restaurants,
-              digitalMenus: adminRestState.menus.length > 0 ? adminRestState.menus : dataRef.current.digitalMenus,
+              settings: { ...dataRef.current.settings, ...cloudSettings },
             });
             dataRef.current = merged;
             setData(merged);
             void saveAppData(merged);
-          }
-        } catch {
-          isRestaurantAdminRef.current = adminFlag;
-          setIsRestaurantAdmin(adminFlag);
-          setRestaurantPriceHistory([]);
-          setRestaurantAuditLogs([]);
-        }
-
-        unsubscribeSnapshot = subscribeAuthenticatedAdminChanges(user, (cloudSettings) => {
-          const merged = mergeWithDefaults({
-            ...dataRef.current,
-            settings: { ...dataRef.current.settings, ...cloudSettings },
           });
-          dataRef.current = merged;
-          setData(merged);
-          void saveAppData(merged);
-        });
+        }
       } else {
         isCloudAdminRef.current = false;
         isRestaurantAdminRef.current = false;
@@ -625,41 +653,43 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       (!isCloudAdminRef.current && !(allowRestaurantAdmin && isRestaurantAdminRef.current))
     ) {
       setSaveStatus('error');
-      setSaveError('Acesso restrito: faça login como administrador autorizado para alterar o site.');
+      setSaveErrorState('Acesso restrito: faça login como administrador autorizado para alterar o site.');
       return false;
     }
     return true;
-  }, []);
+  }, [setSaveErrorState]);
 
   const persistNextData = useCallback(
     (computeNext: (prev: AppData) => AppData, allowRestaurantAdmin = false): Promise<boolean> => {
       if (!ensureAdminAccess(allowRestaurantAdmin)) {
         return Promise.resolve(false);
       }
-    hasLocalMutationRef.current = true;
-    const nextData = computeNext(dataRef.current);
-    dataRef.current = nextData;
-    setData(nextData);
-    setSaveStatus('saving');
-    setSaveError(null);
+      hasLocalMutationRef.current = true;
+      const nextData = computeNext(dataRef.current);
+      dataRef.current = nextData;
+      setData(nextData);
+      setSaveStatus('saving');
+      setSaveErrorState(null);
 
-    const runSave = saveQueueRef.current.then(async () => {
-      const result = await saveAppData(dataRef.current);
-      if (result.ok) {
-        setSaveStatus('saved');
-        setSaveError(null);
-        setLastSavedAt(Date.now());
-        return true;
-      } else {
-        setSaveStatus('error');
-        setSaveError(result.error || 'Não foi possível salvar as alterações.');
-        return false;
-      }
-    });
+      const runSave = saveQueueRef.current.then(async () => {
+        const result = await saveAppData(dataRef.current);
+        if (result.ok) {
+          setSaveStatus('saved');
+          setSaveErrorState(null);
+          setLastSavedAt(Date.now());
+          return true;
+        } else {
+          setSaveStatus('error');
+          setSaveErrorState(formatSaveErrorMessage(result.error || 'Não foi possível salvar as alterações.'));
+          return false;
+        }
+      });
 
-    saveQueueRef.current = runSave.catch(() => false);
-    return runSave;
-  }, []);
+      saveQueueRef.current = runSave.catch(() => false);
+      return runSave;
+    },
+    [ensureAdminAccess, setSaveErrorState]
+  );
 
   const setIsAdminOpen = (open: boolean) => {
     setIsAdminOpenState(open);
@@ -686,28 +716,43 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setIsAdminOpen(true);
   };
 
-  const runCloudMutation = useCallback((task: (user: User) => Promise<void>) => {
+  const runCloudMutation = useCallback(async (task: (user: User) => Promise<void>): Promise<boolean> => {
     const activeUser = firebaseUserRef.current;
-    if (!activeUser || !isCloudAdminRef.current) return;
+    if (!activeUser || !isCloudAdminRef.current) return false;
     setIsCloudSyncing(true);
-    void task(activeUser)
-      .catch((err) => {
-        console.error('Cloud sync error:', err);
-      })
-      .finally(() => {
-        setIsCloudSyncing(false);
-      });
-  }, []);
+    try {
+      await task(activeUser);
+      setSaveStatus('saved');
+      setSaveErrorState(null);
+      setLastSavedAt(Date.now());
+      return true;
+    } catch (err) {
+      const msg = formatSaveErrorMessage(err);
+      console.error('Cloud sync error:', err);
+      setSaveStatus('error');
+      setSaveErrorState(msg);
+      return false;
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  }, [setSaveErrorState]);
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    setSaveErrorState(null);
     try {
       const user = await signInWithGooglePopup();
+      if (!isVerifiedBootstrappedAdmin(user)) {
+        await signOutFirebase().catch(() => undefined);
+        setSaveErrorState('Acesso negado: somente o e-mail autorizado do proprietário pode acessar.');
+        return null;
+      }
       return user;
     } catch (err) {
       console.error('Google Sign-In failed:', err);
+      setSaveErrorState('Não foi possível concluir o login com Google.');
       return null;
     }
-  }, []);
+  }, [setSaveErrorState]);
 
   const signOutGoogle = useCallback(async (): Promise<void> => {
     await signOutFirebase();
@@ -715,37 +760,50 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const syncAllToCloud = useCallback(async (): Promise<boolean> => {
     const activeUser = firebaseUserRef.current;
-    if (!activeUser || !isCloudAdminRef.current) return false;
+    if (!activeUser || !isCloudAdminRef.current) {
+      setSaveStatus('error');
+      setSaveErrorState('Faça login como administrador autorizado para salvar tudo na nuvem.');
+      return false;
+    }
     setIsCloudSyncing(true);
+    setSaveStatus('saving');
+    setSaveErrorState(null);
     try {
+      await saveAppData(dataRef.current);
       await syncEntireAppDataToCloud(activeUser, dataRef.current);
+      setSaveStatus('saved');
+      setSaveErrorState(null);
+      setLastSavedAt(Date.now());
       return true;
     } catch (err) {
+      const msg = formatSaveErrorMessage(err);
       console.error('Full cloud sync failed:', err);
+      setSaveStatus('error');
+      setSaveErrorState(msg);
       return false;
     } finally {
       setIsCloudSyncing(false);
     }
-  }, []);
+  }, [setSaveErrorState]);
 
   const updateSettings = useCallback(
-    (newSettings: Partial<SiteSettings>): Promise<boolean> => {
-      return persistNextData((prev) => ({
+    async (newSettings: Partial<SiteSettings>): Promise<boolean> => {
+      const ok = await persistNextData((prev) => ({
         ...prev,
         settings: { ...prev.settings, ...newSettings },
-      })).then((ok) => {
-        if (ok) {
-          runCloudMutation((u) => pushSettingsToCloud(u, dataRef.current.settings));
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation((u) => pushSettingsToCloud(u, dataRef.current.settings));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const updateExperienceCategory = useCallback(
-    (category: ExperienceCategoryConfig): Promise<boolean> => {
-      return persistNextData((prev) => {
+    async (category: ExperienceCategoryConfig): Promise<boolean> => {
+      const ok = await persistNextData((prev) => {
         const current = prev.experienceCategories || DEFAULT_DATA.experienceCategories || [];
         const exists = current.some((c) => c.id === category.id);
         const nextCategories = exists
@@ -755,87 +813,83 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           experienceCategories: nextCategories,
         };
-      }).then((ok) => {
-        if (ok) {
-          runCloudMutation((u) => pushCategoryToCloud(u, category));
-        }
-        return ok;
       });
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation((u) => pushCategoryToCloud(u, category));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const saveExperienceItem = useCallback(
-    (
+    async (
       item: Partial<ExperienceCategoryItem> & { categoryId: ExperienceCategoryId }
     ): Promise<boolean> => {
-      return persistNextData((prev) => ({
+      const ok = await persistNextData((prev) => ({
         ...prev,
         experienceItems: upsertExperienceItemList(prev.experienceItems || [], item),
-      })).then((ok) => {
-        if (ok) {
-          const savedList = dataRef.current.experienceItems || [];
-          const target = item._id
-            ? savedList.find((x) => x._id === item._id)
-            : savedList[savedList.length - 1];
-          if (target) {
-            runCloudMutation(async (u) => {
-              const cat = (dataRef.current.experienceCategories || []).find(
-                (c) => c.id === target.categoryId
-              );
-              if (cat) await pushCategoryToCloud(u, cat);
-              await pushExperienceItemToCloud(u, target);
-            });
-          }
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      const savedList = dataRef.current.experienceItems || [];
+      const target = item._id
+        ? savedList.find((x) => x._id === item._id)
+        : savedList[savedList.length - 1];
+      if (target && isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          const cat = (dataRef.current.experienceCategories || []).find(
+            (c) => c.id === target.categoryId
+          );
+          if (cat) await pushCategoryToCloud(u, cat);
+          await pushExperienceItemToCloud(u, target);
+        });
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const deleteExperienceItem = useCallback(
-    (id: string): Promise<boolean> => {
-      return persistNextData((prev) => ({
+    async (id: string): Promise<boolean> => {
+      const ok = await persistNextData((prev) => ({
         ...prev,
         experienceItems: (prev.experienceItems || []).filter((item) => item._id !== id),
-      })).then((ok) => {
-        if (ok) {
-          runCloudMutation(() => deleteExperienceItemFromCloud(id));
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(() => deleteExperienceItemFromCloud(id));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const toggleExperienceItemActive = useCallback(
-    (id: string): Promise<boolean> => {
-      return persistNextData((prev) => ({
+    async (id: string): Promise<boolean> => {
+      const ok = await persistNextData((prev) => ({
         ...prev,
         experienceItems: (prev.experienceItems || []).map((item) =>
           item._id === id ? { ...item, ativo: !item.ativo } : item
         ),
-      })).then((ok) => {
-        if (ok) {
-          const target = (dataRef.current.experienceItems || []).find((x) => x._id === id);
-          if (target) {
-            runCloudMutation((u) => pushExperienceItemToCloud(u, target));
-          }
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      const target = (dataRef.current.experienceItems || []).find((x) => x._id === id);
+      if (target && isCloudAdminRef.current) {
+        return runCloudMutation((u) => pushExperienceItemToCloud(u, target));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const reorderExperienceItem = useCallback(
-    (
+    async (
       categoryId: ExperienceCategoryId,
       id: string,
       direction: 'up' | 'down'
     ): Promise<boolean> => {
-      return persistNextData((prev) => ({
+      const ok = await persistNextData((prev) => ({
         ...prev,
         experienceItems: reorderCategoryItemsList(
           prev.experienceItems || [],
@@ -843,19 +897,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           id,
           direction
         ),
-      })).then((ok) => {
-        if (ok) {
-          runCloudMutation(async (u) => {
-            const catItems = (dataRef.current.experienceItems || []).filter(
-              (x) => x.categoryId === categoryId
-            );
-            for (const entry of catItems) {
-              await pushExperienceItemToCloud(u, entry);
-            }
-          });
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          const catItems = (dataRef.current.experienceItems || []).filter(
+            (x) => x.categoryId === categoryId
+          );
+          for (const entry of catItems) {
+            await pushExperienceItemToCloud(u, entry);
+          }
+        });
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
@@ -879,38 +933,45 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         };
       }, true);
 
-      if (ok) {
-        const activeUser = firebaseUserRef.current;
-        if (activeUser) {
-          try {
-            const res = await saveAdminMenu(activeUser, normalized);
-            if (res.priceChanges.length > 0) {
-              setRestaurantPriceHistory((prev) => [...res.priceChanges, ...prev].slice(0, 200));
-            }
-            if (res.auditLog) {
-              setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
-            }
-          } catch (err) {
-            console.warn('Server menu sync warning:', err);
+      if (!ok) return false;
+
+      const activeUser = firebaseUserRef.current;
+      let serverSynced = false;
+      if (activeUser) {
+        try {
+          const res = await saveAdminMenu(activeUser, normalized);
+          serverSynced = true;
+          if (res.priceChanges.length > 0) {
+            setRestaurantPriceHistory((prev) => [...res.priceChanges, ...prev].slice(0, 200));
+          }
+          if (res.auditLog) {
+            setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
+          }
+        } catch (err) {
+          console.warn('Server menu sync warning:', err);
+          if (!isCloudAdminRef.current) {
+            setSaveStatus('error');
+            setSaveErrorState(formatSaveErrorMessage(err));
+            return false;
           }
         }
-        if (isCloudAdminRef.current) {
-          runCloudMutation(async (u) => {
-            const list = dataRef.current.digitalMenus || [];
-            if (normalized.isDefault) {
-              for (const m of list) {
-                await pushDigitalMenuToCloud(u, m);
-              }
-            } else {
-              const target = list.find((m) => m.id === normalized.id);
-              if (target) await pushDigitalMenuToCloud(u, target);
-            }
-          });
-        }
       }
-      return ok;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          const list = dataRef.current.digitalMenus || [];
+          if (normalized.isDefault) {
+            for (const m of list) {
+              await pushDigitalMenuToCloud(u, m);
+            }
+          } else {
+            const target = list.find((m) => m.id === normalized.id);
+            if (target) await pushDigitalMenuToCloud(u, target);
+          }
+        });
+      }
+      return serverSynced || ok;
     },
-    [persistNextData, runCloudMutation]
+    [persistNextData, runCloudMutation, setSaveErrorState]
   );
 
   const deleteDigitalMenu = useCallback(
@@ -926,26 +987,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         };
       }, true);
 
-      if (ok) {
-        const activeUser = firebaseUserRef.current;
-        if (activeUser) {
-          try {
-            await deleteAdminMenu(activeUser, menuId);
-          } catch (err) {
-            console.warn('Server delete menu warning:', err);
-          }
-        }
-        if (isCloudAdminRef.current) {
-          runCloudMutation(async (u) => {
-            await deleteDigitalMenuFromCloud(menuId);
-            const list = dataRef.current.digitalMenus || [];
-            for (const m of list) {
-              await pushDigitalMenuToCloud(u, m);
-            }
-          });
+      if (!ok) return false;
+
+      const activeUser = firebaseUserRef.current;
+      if (activeUser) {
+        try {
+          await deleteAdminMenu(activeUser, menuId);
+        } catch (err) {
+          console.warn('Server delete menu warning:', err);
         }
       }
-      return ok;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          await deleteDigitalMenuFromCloud(menuId);
+          const list = dataRef.current.digitalMenus || [];
+          for (const m of list) {
+            await pushDigitalMenuToCloud(u, m);
+          }
+        });
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
@@ -963,17 +1024,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }),
         true
       );
-      if (ok) {
-        const activeUser = firebaseUserRef.current;
-        if (activeUser) {
-          void saveAdminMenu(activeUser, copy).catch(() => undefined);
-        }
-        if (isCloudAdminRef.current) {
-          runCloudMutation((u) => pushDigitalMenuToCloud(u, copy));
-        }
-        return copy;
+      if (!ok) return null;
+
+      const activeUser = firebaseUserRef.current;
+      if (activeUser) {
+        void saveAdminMenu(activeUser, copy).catch(() => undefined);
       }
-      return null;
+      if (isCloudAdminRef.current) {
+        const cloudOk = await runCloudMutation((u) => pushDigitalMenuToCloud(u, copy));
+        if (!cloudOk) return null;
+      }
+      return copy;
     },
     [persistNextData, runCloudMutation]
   );
@@ -987,21 +1048,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }),
         true
       );
-      if (ok) {
-        const activeUser = firebaseUserRef.current;
-        const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
-        if (activeUser && target) {
-          void saveAdminMenu(activeUser, target).catch(() => undefined);
-        }
-        if (isCloudAdminRef.current) {
-          runCloudMutation(async (u) => {
-            for (const m of dataRef.current.digitalMenus || []) {
-              await pushDigitalMenuToCloud(u, m);
-            }
-          });
-        }
+      if (!ok) return false;
+
+      const activeUser = firebaseUserRef.current;
+      const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
+      if (activeUser && target) {
+        void saveAdminMenu(activeUser, target).catch(() => undefined);
       }
-      return ok;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          for (const m of dataRef.current.digitalMenus || []) {
+            await pushDigitalMenuToCloud(u, m);
+          }
+        });
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
@@ -1017,17 +1078,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }),
         true
       );
-      if (ok) {
-        const activeUser = firebaseUserRef.current;
-        const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
-        if (activeUser && target) {
-          void saveAdminMenu(activeUser, target).catch(() => undefined);
-        }
-        if (isCloudAdminRef.current && target) {
-          runCloudMutation((u) => pushDigitalMenuToCloud(u, target));
-        }
+      if (!ok) return false;
+
+      const activeUser = firebaseUserRef.current;
+      const target = (dataRef.current.digitalMenus || []).find((m) => m.id === menuId);
+      if (activeUser && target) {
+        void saveAdminMenu(activeUser, target).catch(() => undefined);
       }
-      return ok;
+      if (isCloudAdminRef.current && target) {
+        return runCloudMutation((u) => pushDigitalMenuToCloud(u, target));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
@@ -1056,16 +1117,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
         }
         if (isCloudAdminRef.current) {
-          runCloudMutation((u) => pushRestaurantToCloud(u, savedRest));
+          return runCloudMutation((u) => pushRestaurantToCloud(u, savedRest));
         }
         return true;
       } catch (err) {
+        if (isCloudAdminRef.current) {
+          const existingRest = normalizeRestaurants(dataRef.current.restaurants).find(
+            (r) => r.id === restaurantId
+          );
+          if (existingRest) {
+            const mergedRest = normalizeRestaurants([{ ...existingRest, ...patch, id: restaurantId }])[0];
+            await persistNextData((prev) => ({
+              ...prev,
+              restaurants: normalizeRestaurants(prev.restaurants).map((r) =>
+                r.id === restaurantId ? mergedRest : r
+              ),
+            }), true);
+            return runCloudMutation((u) => pushRestaurantToCloud(u, mergedRest));
+          }
+        }
         setSaveStatus('error');
-        setSaveError(err instanceof Error ? err.message : 'Erro ao atualizar restaurante.');
+        setSaveErrorState(formatSaveErrorMessage(err));
         return false;
       }
     },
-    [ensureAdminAccess, persistNextData, runCloudMutation]
+    [ensureAdminAccess, persistNextData, runCloudMutation, setSaveErrorState]
   );
 
   const createRestaurantProfile = useCallback(
@@ -1089,25 +1165,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setRestaurantAuditLogs((prev) => [res.auditLog, ...prev].slice(0, 200));
         }
         if (isCloudAdminRef.current) {
-          runCloudMutation(async (u) => {
+          const cloudOk = await runCloudMutation(async (u) => {
             await pushRestaurantToCloud(u, res.restaurant);
             await pushDigitalMenuToCloud(u, res.menu);
           });
+          if (!cloudOk) return null;
         }
         return res.restaurant;
       } catch (err) {
         setSaveStatus('error');
-        setSaveError(err instanceof Error ? err.message : 'Erro ao criar estabelecimento.');
+        setSaveErrorState(formatSaveErrorMessage(err));
         return null;
       }
     },
-    [ensureAdminAccess, persistNextData, runCloudMutation]
+    [ensureAdminAccess, persistNextData, runCloudMutation, setSaveErrorState]
   );
 
   const saveItem = useCallback(
-    (collection: CollectionName, item: any): Promise<boolean> => {
+    async (collection: CollectionName, item: any): Promise<boolean> => {
       let resolvedId = item._id || '';
-      return persistNextData((prev) => {
+      const ok = await persistNextData((prev) => {
         const list = [...(prev[collection] as any[])];
         const savedId =
           item._id ||
@@ -1145,63 +1222,61 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           [collection]: list,
         };
-      }).then((ok) => {
-        if (ok && resolvedId) {
-          const savedTarget = ((dataRef.current[collection] as any[]) || []).find(
-            (x) => x._id === resolvedId
-          );
-          if (savedTarget) {
-            runCloudMutation((u) => pushCatalogItemToCloud(u, collection, savedTarget));
-          }
-        }
-        return ok;
       });
+      if (!ok) return false;
+      if (resolvedId && isCloudAdminRef.current) {
+        const savedTarget = ((dataRef.current[collection] as any[]) || []).find(
+          (x) => x._id === resolvedId
+        );
+        if (savedTarget) {
+          return runCloudMutation((u) => pushCatalogItemToCloud(u, collection, savedTarget));
+        }
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const deleteItem = useCallback(
-    (collection: CollectionName, id: string): Promise<boolean> => {
-      return persistNextData((prev) => ({
+    async (collection: CollectionName, id: string): Promise<boolean> => {
+      const ok = await persistNextData((prev) => ({
         ...prev,
         [collection]: (prev[collection] as any[]).filter((x) => x._id !== id),
-      })).then((ok) => {
-        if (ok) {
-          runCloudMutation(() => deleteCatalogItemFromCloud(id));
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(() => deleteCatalogItemFromCloud(id));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const toggleItemActive = useCallback(
-    (collection: CollectionName, id: string): Promise<boolean> => {
-      return persistNextData((prev) => ({
+    async (collection: CollectionName, id: string): Promise<boolean> => {
+      const ok = await persistNextData((prev) => ({
         ...prev,
         [collection]: (prev[collection] as any[]).map((x) =>
           x._id === id ? { ...x, ativo: !x.ativo } : x
         ),
-      })).then((ok) => {
-        if (ok) {
-          const target = ((dataRef.current[collection] as any[]) || []).find((x) => x._id === id);
-          if (target) {
-            runCloudMutation((u) => pushCatalogItemToCloud(u, collection, target));
-          }
-        }
-        return ok;
-      });
+      }));
+      if (!ok) return false;
+      const target = ((dataRef.current[collection] as any[]) || []).find((x) => x._id === id);
+      if (target && isCloudAdminRef.current) {
+        return runCloudMutation((u) => pushCatalogItemToCloud(u, collection, target));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const reorderItem = useCallback(
-    (
+    async (
       collection: CollectionName,
       id: string,
       direction: 'up' | 'down'
     ): Promise<boolean> => {
-      return persistNextData((prev) => {
+      const ok = await persistNextData((prev) => {
         const list = [...(prev[collection] as any[])]
           .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
           .map((item) => ({ ...item }));
@@ -1219,23 +1294,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...prev,
           [collection]: list,
         };
-      }).then((ok) => {
-        if (ok) {
-          runCloudMutation(async (u) => {
-            for (const entry of (dataRef.current[collection] as any[]) || []) {
-              await pushCatalogItemToCloud(u, collection, entry);
-            }
-          });
-        }
-        return ok;
       });
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation(async (u) => {
+          for (const entry of (dataRef.current[collection] as any[]) || []) {
+            await pushCatalogItemToCloud(u, collection, entry);
+          }
+        });
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
   const seedDemo = useCallback(
-    (collection?: CollectionName): Promise<boolean> => {
-      return persistNextData((prev) => {
+    async (collection?: CollectionName): Promise<boolean> => {
+      const ok = await persistNextData((prev) => {
         if (collection) {
           return {
             ...prev,
@@ -1243,23 +1318,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           };
         }
         return DEFAULT_DATA;
-      }).then((ok) => {
-        if (ok) {
-          runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
-        }
-        return ok;
       });
+      if (!ok) return false;
+      if (isCloudAdminRef.current) {
+        return runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
+      }
+      return true;
     },
     [persistNextData, runCloudMutation]
   );
 
-  const resetAll = useCallback((): Promise<boolean> => {
-    return persistNextData(() => DEFAULT_DATA).then((ok) => {
-      if (ok) {
-        runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
-      }
-      return ok;
-    });
+  const resetAll = useCallback(async (): Promise<boolean> => {
+    const ok = await persistNextData(() => DEFAULT_DATA);
+    if (!ok) return false;
+    if (isCloudAdminRef.current) {
+      return runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
+    }
+    return true;
   }, [persistNextData, runCloudMutation]);
 
   const formatCurrency = (n: number | string | undefined): string => {
@@ -1310,14 +1385,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const parsed = JSON.parse(jsonStr);
         if (parsed && typeof parsed === 'object') {
           const merged = mergeWithDefaults(parsed);
-          return persistNextData(() => merged);
+          const ok = await persistNextData(() => merged);
+          if (!ok) return false;
+          if (isCloudAdminRef.current) {
+            return runCloudMutation((u) => syncEntireAppDataToCloud(u, dataRef.current));
+          }
+          return true;
         }
       } catch (e) {
         console.error('Invalid backup JSON', e);
+        setSaveStatus('error');
+        setSaveErrorState(formatSaveErrorMessage(e));
       }
       return false;
     },
-    [persistNextData]
+    [persistNextData, runCloudMutation, setSaveErrorState]
   );
 
   const activePackages = useMemo(() => {
@@ -1432,6 +1514,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         isHydrated,
         saveStatus,
         saveError,
+        getLastSaveError,
         lastSavedAt,
         updateSettings,
         updateExperienceCategory,

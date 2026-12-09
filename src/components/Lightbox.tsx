@@ -82,6 +82,7 @@ export const Lightbox: React.FC = () => {
           src={currentItem.foto}
           alt={currentItem.titulo || 'Foto da ilha'}
           className="max-h-[75vh] max-w-[92vw] object-contain rounded-lg shadow-2xl"
+          referrerPolicy="no-referrer"
         />
 
         <div className="text-center text-white max-w-xl px-4">
